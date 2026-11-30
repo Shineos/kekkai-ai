@@ -1,3 +1,5 @@
+English | [日本語](README.ja.md)
+
 # ⛩️ Kekkai-AI
 
 **A fully decoupled AI guardrail engine that stops rogue AI agents and tool misuse right before execution. Built in Japan, runs entirely on-premises.**
@@ -6,8 +8,6 @@
 [![Go](https://img.shields.io/badge/Go-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![Core](https://img.shields.io/badge/core-Go%20%2B%20SQLite-blue.svg)](docs/architecture.md)
 [![Deployment](https://img.shields.io/badge/deployment-Docker-2496ED?logo=docker&logoColor=white)](docs/deployment.md)
-[![en](https://img.shields.io/badge/lang-English-blue.svg)](README.md)
-[![ja](https://img.shields.io/badge/lang-日本語-red.svg)](README.ja.md)
 
 **Kekkai-AI** ("Kekkai" means barrier or ward in Japanese) is an on-premises guardrail that runs as a standalone review API, fully decoupled from your AI agents and chatbots.
 

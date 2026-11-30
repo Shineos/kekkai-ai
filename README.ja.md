@@ -1,7 +1,7 @@
+[English](README.md) | 日本語
+
 # ⛩️ Kekkai-AI（結界AI）
 
-[![en](https://img.shields.io/badge/lang-English-blue.svg)](README.md)
-[![ja](https://img.shields.io/badge/lang-日本語-red.svg)](README.ja.md)
 
 **AIエージェントの「暴走」と「誤操作」を、ツール実行の直前で防ぐ、完全疎結合型の国産AIガードレール・エンジン**
 
