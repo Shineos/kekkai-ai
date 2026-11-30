@@ -500,7 +500,7 @@ kekkai-ai/
 ## コミュニティ
 
 - バグ報告・機能の要望は GitHub の Issue へ（日本語・英語どちらも可）。内蔵検出項目の追加の要望も歓迎します。
-- 脆弱性の報告は公開 Issue ではなく [SECURITY.md](SECURITY.md) の手順で行ってください。
+- 脆弱性の報告は公開 Issue ではなく [SECURITY.md](.github/SECURITY.md) の手順で行ってください。
 - 貢献の手順は [CONTRIBUTING.md](CONTRIBUTING.md) を参照してください。
 
 ---

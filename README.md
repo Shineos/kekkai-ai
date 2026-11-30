@@ -499,7 +499,7 @@ See [Security](docs/security.md) for details.
 ## Community
 
 - Bug reports and feature requests: open a GitHub Issue (Japanese or English are both welcome). Requests to add built-in detections are especially welcome.
-- Security vulnerabilities: please do **not** open a public Issue — follow [SECURITY.md](SECURITY.md).
+- Security vulnerabilities: please do **not** open a public Issue — follow [SECURITY.md](.github/SECURITY.md).
 - Contribution guide: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
