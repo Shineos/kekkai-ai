@@ -1,0 +1,286 @@
+// Package config は、環境変数とポリシーファイルの読み込みと検証を担う。
+package config
+
+import (
+	"fmt"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/GuangxiZheng/kekkai-ai/internal/engine/semantic"
+	"github.com/GuangxiZheng/kekkai-ai/internal/httpx"
+)
+
+// 環境変数の名前。
+const (
+	EnvEvaluatorKeys = "KEKKAI_EVALUATOR_KEYS"
+	EnvApproverKeys  = "KEKKAI_APPROVER_KEYS"
+	EnvListenAddr    = "KEKKAI_LISTEN_ADDR"
+	EnvPolicyPath    = "KEKKAI_POLICY_PATH"
+	EnvDBPath        = "KEKKAI_DB_PATH"
+	EnvRateLimitRPS  = "KEKKAI_RATE_LIMIT_RPS"
+	EnvRetentionDays = "KEKKAI_RETENTION_DAYS"
+	EnvLLMURL        = "KEKKAI_LLM_URL"
+	EnvGuardLLMURL   = "KEKKAI_GUARD_LLM_URL"
+	EnvLLMKey        = "KEKKAI_LLM_KEY"
+	EnvLLMKeyFile    = "KEKKAI_LLM_KEY_FILE"
+	EnvLLMTimeoutMS  = "KEKKAI_LLM_TIMEOUT_MS"
+	EnvLLMChatStyle  = "KEKKAI_LLM_CHAT_STYLE"
+	// EnvLLMSecondPass は、意味判定の2段階判定（確信度がしきい値未満のとき根拠の文を生成して再判定）の有効化。
+	EnvLLMSecondPass = "KEKKAI_LLM_SECOND_PASS"
+	// EnvLLMSecondPassMinConf は、2段階判定を起こす確信度のしきい値。
+	EnvLLMSecondPassMinConf = "KEKKAI_LLM_SECOND_PASS_MIN_CONF"
+	EnvLLMSlots             = "KEKKAI_LLM_SLOTS"
+	EnvGuardLLMSlots        = "KEKKAI_GUARD_LLM_SLOTS"
+	EnvSlackWebhookURL      = "SLACK_WEBHOOK_URL"
+	// EnvSlackProxyURL は、Slack通知をプロキシ経由で送るときのプロキシのURL。汎用の HTTPS_PROXY などは読み込まない。
+	EnvSlackProxyURL = "KEKKAI_SLACK_PROXY_URL"
+	// EnvSlackSigningKey は、Slackアプリの Signing Secret。承認ボタンの押下（インタラクティブ機能）の
+	// 署名検証に使う。設定すると、通知に承認ボタンを載せ、/v1/slack/interactions を有効にする。
+	EnvSlackSigningKey = "KEKKAI_SLACK_SIGNING_KEY"
+	// EnvSlackApproverIDs は、承認ボタンを押してよい Slack ユーザーID（カンマ区切り）。
+	// 未設定のときは、チャンネルに流れた通知のボタンを誰でも押せる。
+	EnvSlackApproverIDs = "KEKKAI_SLACK_APPROVER_IDS"
+	// EnvCallbackURL は、承認結果のコールバック（署名つき Webhook）の送信先。
+	EnvCallbackURL = "KEKKAI_CALLBACK_URL"
+	// EnvCallbackToken は、コールバックの署名の鍵（HMAC-SHA256）。URL を設定したときは推奨。
+	EnvCallbackToken = "KEKKAI_CALLBACK_TOKEN"
+	// EnvApproverLabels は、承認用キーのラベル（カンマ区切り。キーと同じ順）。
+	EnvApproverLabels = "KEKKAI_APPROVER_LABELS"
+)
+
+const (
+	defaultListenAddr = ":8080"
+	// DefaultPolicyPath は、KEKKAI_POLICY_PATH が未設定のときに読むポリシーファイル。
+	DefaultPolicyPath    = "/app/guard_policy.yaml"
+	defaultDBPath        = "/data/kekkai.db"
+	defaultRateLimitRPS  = 50
+	defaultRetentionDays = 90
+	defaultLLMTimeoutMS  = 500
+	// defaultSecondPassMinConf は、2段階判定を起こす確信度の既定のしきい値。
+	defaultSecondPassMinConf = 0.75
+	defaultLLMSlots          = 2
+	defaultGuardLLMSlots     = 1
+	// minKeyLength より短いAPIキーには、起動時に警告を出す。
+	minKeyLength = 32
+)
+
+// Config は、プロセスの動作設定（環境変数から読むもの）。
+// 秘密情報（APIキー、推論サーバーのキー、Webhook URL、プロキシの認証情報）は環境変数からだけ読み、ログには出さない。
+type Config struct {
+	ListenAddr    string
+	PolicyPath    string
+	DBPath        string
+	EvaluatorKeys []string
+	ApproverKeys  []string
+	RateLimitRPS  float64
+	RetentionDays int
+
+	// 意味判定アドオン。URL が空なら、その役割のアドオンは使わない。
+	LLMURL      string
+	GuardLLMURL string
+	// LLMKey は推論サーバーのAPIキー。LLMKey が空のときは、LLMKeyFile のファイルから読む
+	//（Compose が共有ボリュームに置いたものなど）。両方なければキーを送らない。
+	LLMKey     string
+	LLMKeyFile string
+	LLMTimeout time.Duration
+	// LLMChatStyle は、業務ルールの判定モデルのチャット形式（KEKKAI_LLM_CHAT_STYLE）。空なら既定。
+	// 選べる値と既定は semantic.ParseChatStyle が決める。
+	LLMChatStyle  string
+	LLMSecondPass bool
+	// LLMSecondPassMinConf は、2段階判定を起こす確信度のしきい値（0より大きく1未満）。
+	LLMSecondPassMinConf float64
+	LLMSlots             int
+	GuardLLMSlots        int
+	SlackWebhookURL      string
+	// SlackProxyURL は、Slack通知をプロキシ経由で送るときのプロキシのURL（空なら直接接続）。
+	// 認証情報を含むことがあるため、ログには出さない（出すときは httpx.ProxyAddress を使う）。
+	SlackProxyURL string
+	// SlackSigningKey は、Slackアプリの Signing Secret（ボタンの押下の署名検証に使う。空なら承認ボタンを使わない）。
+	SlackSigningKey string
+	// SlackApproverIDs は、承認ボタンを押してよい Slack ユーザーID（空なら誰でも押せる）。
+	SlackApproverIDs []string
+	// CallbackURL は、承認結果のコールバックの送信先（空ならコールバックしない）。
+	CallbackURL string
+	// CallbackToken は、コールバックの署名の鍵（空なら署名なし。推奨しない）。
+	CallbackToken string
+	// ApproverLabels は、承認用キー（KEKKAI_APPROVER_KEYS と同じ順）のラベル。
+	ApproverLabels []string
+}
+
+// SlackProxy は、Slack通知が使うプロキシを返す。設定がなければ nil（直接接続）。
+// 設定の読み込み時に検証済みのため、エラーは返らないはずだが、誤りは呼び出し元で扱えるように返す。
+func (c *Config) SlackProxy() (*url.URL, error) {
+	proxy, err := httpx.ParseProxy(c.SlackProxyURL)
+	if err != nil {
+		return nil, fmt.Errorf("%s が不正です: %w", EnvSlackProxyURL, err)
+	}
+	return proxy, nil
+}
+
+// FromEnv は環境変数から設定を読み込み、検証する。
+// 第2戻り値は、起動は続けるが確認が必要な事柄の警告。
+func FromEnv() (*Config, []string, error) {
+	get := func(name string) string { return strings.TrimSpace(os.Getenv(name)) }
+	var warnings []string
+
+	c := &Config{
+		ListenAddr:      get(EnvListenAddr),
+		PolicyPath:      get(EnvPolicyPath),
+		DBPath:          get(EnvDBPath),
+		LLMURL:          get(EnvLLMURL),
+		GuardLLMURL:     get(EnvGuardLLMURL),
+		LLMKey:          get(EnvLLMKey),
+		LLMKeyFile:      get(EnvLLMKeyFile),
+		LLMChatStyle:    get(EnvLLMChatStyle),
+		SlackWebhookURL: get(EnvSlackWebhookURL),
+		SlackProxyURL:   get(EnvSlackProxyURL),
+		SlackSigningKey: get(EnvSlackSigningKey),
+		CallbackURL:     get(EnvCallbackURL),
+		CallbackToken:   get(EnvCallbackToken),
+	}
+	// 値そのものは認証情報を含みうるため、エラーメッセージには出さない。
+	if _, err := httpx.ParseProxy(c.SlackProxyURL); err != nil {
+		return nil, nil, fmt.Errorf("%s が不正です: %w", EnvSlackProxyURL, err)
+	}
+	if c.ListenAddr == "" {
+		c.ListenAddr = defaultListenAddr
+	}
+	if c.PolicyPath == "" {
+		c.PolicyPath = DefaultPolicyPath
+	}
+	if c.DBPath == "" {
+		c.DBPath = defaultDBPath
+	}
+
+	var err error
+	if c.EvaluatorKeys, err = splitKeys(EnvEvaluatorKeys, os.Getenv(EnvEvaluatorKeys)); err != nil {
+		return nil, nil, err
+	}
+	if len(c.EvaluatorKeys) == 0 {
+		return nil, nil, fmt.Errorf("%s が設定されていません。審査用のAPIキーを設定してください", EnvEvaluatorKeys)
+	}
+	if c.ApproverKeys, err = splitKeys(EnvApproverKeys, os.Getenv(EnvApproverKeys)); err != nil {
+		return nil, nil, err
+	}
+	// 承認用キーのラベル。キーと同じ順で、数は一致させる（少ないときは後ろのキーにラベルなし）。
+	if raw := get(EnvApproverLabels); raw != "" {
+		for _, label := range strings.Split(raw, ",") {
+			if label = strings.TrimSpace(label); label != "" {
+				c.ApproverLabels = append(c.ApproverLabels, label)
+			}
+		}
+		if len(c.ApproverLabels) > len(c.ApproverKeys) {
+			return nil, nil, fmt.Errorf("%s が承認用キーの数（%d）より多いです", EnvApproverLabels, len(c.ApproverKeys))
+		}
+	}
+	// 承認ボタンを押してよい Slack ユーザーID（カンマ区切り）。未設定なら誰でも押せるため、警告を出す。
+	if raw := get(EnvSlackApproverIDs); raw != "" {
+		for _, id := range strings.Split(raw, ",") {
+			if id = strings.TrimSpace(id); id == "" {
+				continue
+			}
+			if strings.ContainsFunc(id, func(r rune) bool { return r <= 0x20 || r == 0x7f || r == ',' }) {
+				return nil, nil, fmt.Errorf("%s に、空白や制御文字を含むユーザーIDがあります", EnvSlackApproverIDs)
+			}
+			c.SlackApproverIDs = append(c.SlackApproverIDs, id)
+		}
+	}
+	if c.SlackSigningKey != "" && len(c.SlackApproverIDs) == 0 {
+		warnings = append(warnings, fmt.Sprintf("%s が未設定のため、通知が流れたチャンネルのメンバーは誰でも承認ボタンで承認できます。承認できる人を限定するには、SlackのユーザーIDを設定してください", EnvSlackApproverIDs))
+	}
+	for _, pair := range []struct {
+		name string
+		keys []string
+	}{{EnvEvaluatorKeys, c.EvaluatorKeys}, {EnvApproverKeys, c.ApproverKeys}} {
+		for _, k := range pair.keys {
+			if len(k) < minKeyLength {
+				warnings = append(warnings, fmt.Sprintf("%s に%d文字未満の短いキーがあります。推測を防ぐため、%d文字以上のランダムな値を推奨します", pair.name, minKeyLength, minKeyLength))
+				break
+			}
+		}
+	}
+
+	if c.RateLimitRPS, err = floatEnv(get(EnvRateLimitRPS), defaultRateLimitRPS, 0.001, 100000, EnvRateLimitRPS); err != nil {
+		return nil, nil, err
+	}
+	if c.RetentionDays, err = intEnv(get(EnvRetentionDays), defaultRetentionDays, 1, 36500, EnvRetentionDays); err != nil {
+		return nil, nil, err
+	}
+	ms, err := intEnv(get(EnvLLMTimeoutMS), defaultLLMTimeoutMS, 1, 60000, EnvLLMTimeoutMS)
+	if err != nil {
+		return nil, nil, err
+	}
+	c.LLMTimeout = time.Duration(ms) * time.Millisecond
+	if _, err := semantic.ParseChatStyle(c.LLMChatStyle); err != nil {
+		return nil, nil, fmt.Errorf("%s が不正です: %w", EnvLLMChatStyle, err)
+	}
+	// 2段階判定。値は「1」「true」「yes」のいずれか。しきい値は 0〜1 の範囲（既定 0.75）。
+	switch v := strings.ToLower(get(EnvLLMSecondPass)); v {
+	case "", "0", "false", "no":
+		c.LLMSecondPass = false
+	case "1", "true", "yes":
+		c.LLMSecondPass = true
+	default:
+		return nil, nil, fmt.Errorf("%s には 1、true、yes のいずれかを指定してください", EnvLLMSecondPass)
+	}
+	if c.LLMSecondPassMinConf, err = floatEnv(get(EnvLLMSecondPassMinConf), defaultSecondPassMinConf, 0.01, 0.99, EnvLLMSecondPassMinConf); err != nil {
+		return nil, nil, err
+	}
+	if c.LLMSlots, err = intEnv(get(EnvLLMSlots), defaultLLMSlots, 1, 64, EnvLLMSlots); err != nil {
+		return nil, nil, err
+	}
+	if c.GuardLLMSlots, err = intEnv(get(EnvGuardLLMSlots), defaultGuardLLMSlots, 1, 64, EnvGuardLLMSlots); err != nil {
+		return nil, nil, err
+	}
+	return c, warnings, nil
+}
+
+// splitKeys は、カンマ区切りのキーを読む。キーの中に空白や制御文字があってはいけない。
+func splitKeys(name, raw string) ([]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var keys []string
+	for _, k := range strings.Split(raw, ",") {
+		k = strings.TrimSpace(k)
+		if k == "" {
+			continue
+		}
+		if strings.ContainsFunc(k, func(r rune) bool { return r <= 0x20 || r == 0x7f || r == ',' }) {
+			return nil, fmt.Errorf("%s に、空白や制御文字を含むキーがあります", name)
+		}
+		keys = append(keys, k)
+	}
+	return keys, nil
+}
+
+func floatEnv(s string, def, lo, hi float64, name string) (float64, error) {
+	if s == "" {
+		return def, nil
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil || v < lo || v > hi {
+		return 0, fmt.Errorf("%s は %g 〜 %g の数値で指定してください", name, lo, hi)
+	}
+	return v, nil
+}
+
+func intEnv(s string, def, lo, hi int, name string) (int, error) {
+	if s == "" {
+		return def, nil
+	}
+	v, err := strconv.Atoi(s)
+	if err != nil || v < lo || v > hi {
+		return 0, fmt.Errorf("%s は %d 〜 %d の整数で指定してください", name, lo, hi)
+	}
+	return v, nil
+}
+
+// SemanticEnabled は、意味判定アドオン（業務ルールの判定用）を使うかどうか。
+func (c *Config) SemanticEnabled() bool { return c.LLMURL != "" }
+
+// GuardEnabled は、入力の安全性の判定用の推論サーバーを使うかどうか。
+func (c *Config) GuardEnabled() bool { return c.GuardLLMURL != "" }

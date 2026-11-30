@@ -1,0 +1,214 @@
+# Kekkai-AI の構成。
+#
+#   docker compose up -d                           本体と、業務ルールの判定（脱獄対策を含む）の推論サーバーを起動する
+#                                                  （同梱ポリシーに jailbreak_prompt ルールがあるため、判定モデル 約1.1 GB を初回に取得します）
+#   docker compose --profile semantic-guard up -d  入力の安全性の判定も追加する（判定モデルの指定が必須）
+#
+# 必要な変数は .env ファイルか環境変数で渡す。秘密情報はこのファイルに書かない。
+#   KEKKAI_API_KEY       審査用APIキー（必須。未設定だとコンテナは起動してすぐ停止します）
+#   KEKKAI_APPROVER_KEY  承認用APIキー
+#   SLACK_WEBHOOK_URL    SlackのIncoming WebhookのURL
+#
+# 管理画面は本体と同じポート（KEKKAI_PORT、既定8080）の /admin/ で使えます。
+# サインインには KEKKAI_APPROVER_KEY（承認・却下）か KEKKAI_API_KEY（ダッシュボード・取り消し・監査ログ）を使います。
+
+x-llama-image: &llama-image ghcr.io/ggml-org/llama.cpp:server@sha256:b0cd5490eefff30b40dcd47f7249a7d7211136908f73fe440a2a86b35a22b23b
+
+# 判定モデル。model-init がモデルを models/ に用意し、SHA-256 を検証する。
+#
+# 業務ルールの意味判定には Qwen3Guard-Gen-4B（Q4_K_M、約 2.7 GB）を使う。安全判定の特化モデルで、
+# guard-bin 形式（Safe／Unsafe の2値）＋例文つきプロンプト＋2段階判定と組み合わせる（docs/deployment.md の
+# 「判定モデルの選び方」と「Apple Silicon での高速化」参照）。既定値は mradermacher が公開する GGUF と、
+# そのファイルの SHA-256。
+#
+# 入力の安全性の判定（プロファイル semantic-guard）にも同じ Qwen3Guard-Gen-4B を使う
+# （0.6B は「判断できない」の乱用と誤検出が多く不採用。docs/benchmarks.md の入力の安全性の節を参照）。
+# 同じファイルを使うため、model-init のダウンロードは 1 回だけ行われる。
+x-models: &models
+  KEKKAI_MODEL_URL: ${KEKKAI_MODEL_URL:-https://huggingface.co/mradermacher/Qwen3Guard-Gen-4B-GGUF/resolve/main/Qwen3Guard-Gen-4B.Q4_K_M.gguf}
+  KEKKAI_MODEL_SHA256: ${KEKKAI_MODEL_SHA256:-c81d88da8e1f90a80d1b892a29fb3deac592fc5f321b35fc964a568398c1dbfb}
+  KEKKAI_MODEL_FILE: ${KEKKAI_MODEL_FILE:-Qwen3Guard-Gen-4B.Q4_K_M.gguf}
+  KEKKAI_GUARD_MODEL_URL: ${KEKKAI_GUARD_MODEL_URL:-https://huggingface.co/mradermacher/Qwen3Guard-Gen-4B-GGUF/resolve/main/Qwen3Guard-Gen-4B.Q4_K_M.gguf}
+  KEKKAI_GUARD_MODEL_SHA256: ${KEKKAI_GUARD_MODEL_SHA256:-c81d88da8e1f90a80d1b892a29fb3deac592fc5f321b35fc964a568398c1dbfb}
+  KEKKAI_GUARD_MODEL_FILE: ${KEKKAI_GUARD_MODEL_FILE:-Qwen3Guard-Gen-4B.Q4_K_M.gguf}
+
+# 推論サーバーの共通設定。モデルとAPIキーは読み取り専用で受け取る。
+# backend ネットワークだけに接続するため、推論サーバーから外部への通信はできない。
+# ポートをホストに公開しない。判定モデルはリポジトリの models/ に置く。
+x-llama: &llama
+  image: *llama-image
+  restart: unless-stopped
+  user: "65532:65532"
+  volumes:
+    - ./models:/models:ro
+    - llm-key:/run/kekkai:ro
+  networks:
+    - backend
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "--max-time", "4", "http://127.0.0.1:8080/health"]
+    interval: 15s
+    timeout: 5s
+    retries: 5
+    start_period: 180s
+
+services:
+  kekkai:
+    build:
+      context: .
+    image: kekkai-ai:local
+    restart: unless-stopped
+    # 管理画面（Web UI）は、この kekkai コンテナの中に同梱されています。
+    # compose 起動後に http://127.0.0.1:${KEKKAI_PORT:-8080}/admin/ を開き、
+    # KEKKAI_APPROVER_KEY または KEKKAI_API_KEY でサインインしてください。
+    # 別のコンテナやサービスの追加は不要です。
+    ports:
+      - "${KEKKAI_BIND:-127.0.0.1}:${KEKKAI_PORT:-8080}:8080"
+    environment:
+      # 審査用のAPIキー。未設定の場合、コンテナは起動してすぐ停止し、ログに理由を出します。
+      # ここで必須の検証（${KEKKAI_API_KEY:?…}）をすると、キーを設定していないターミナルでは
+      # ps、logs、down も同じ検証で動かなくなるため、検証はサーバー本体に任せる。
+      # 起動できたら準備が整うまで待つには、docker compose up -d --wait を使う。
+      KEKKAI_EVALUATOR_KEYS: ${KEKKAI_API_KEY:-}
+      KEKKAI_APPROVER_KEYS: ${KEKKAI_APPROVER_KEY:-}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      # Slack通知をプロキシ経由で送るときのプロキシのURL（例: http://proxy.example.com:3128）。未設定なら直接接続する。
+      KEKKAI_SLACK_PROXY_URL: ${KEKKAI_SLACK_PROXY_URL:-}
+      # 承認結果のコールバック（署名つき Webhook）の送信先と署名の鍵。未設定ならコールバックしない。
+      # URL は https、鍵はランダムな値（例: openssl rand -hex 32）。呼び出し元は署名を検証してから使うこと。
+      KEKKAI_CALLBACK_URL: ${KEKKAI_CALLBACK_URL:-}
+      KEKKAI_CALLBACK_TOKEN: ${KEKKAI_CALLBACK_TOKEN:-}
+      # 承認用キーのラベル（カンマ区切り。KEKKAI_APPROVER_KEY と同じ順）。監査ログとコールバックに載る。
+      KEKKAI_APPROVER_LABELS: ${KEKKAI_APPROVER_LABELS:-}
+      # Slackの承認ボタン。Signing Secret（Slackアプリの Basic Information にある値）を設定すると、
+      # 通知に承認・却下のボタンを載せ、押下を /v1/slack/interactions で受け付ける。
+      # 押してよいユーザーは SlackのユーザーID（カンマ区切り）で限定する。未設定なら誰でも押せる。
+      KEKKAI_SLACK_SIGNING_KEY: ${KEKKAI_SLACK_SIGNING_KEY:-}
+      KEKKAI_SLACK_APPROVER_IDS: ${KEKKAI_SLACK_APPROVER_IDS:-}
+      # 意味判定アドオンの接続先。アドオンを使わないポリシーでは接続しない。
+      KEKKAI_LLM_URL: http://llm:8080
+      KEKKAI_GUARD_LLM_URL: http://llm-guard:8080
+      # 推論サーバーのAPIキーは、model-init が共有ボリュームに生成したファイルから読む。
+      KEKKAI_LLM_KEY_FILE: /run/kekkai/llm_api_key
+      KEKKAI_LLM_TIMEOUT_MS: ${KEKKAI_LLM_TIMEOUT_MS:-15000}
+      # 判定モデルのチャット形式。既定の Qwen3Guard-Gen-4B は guard-bin（Safe／Unsafe の2値で
+      # 必ず判定し、確信度しきい値が fail-safe の役割）。別のモデルに変えるときは
+      # Qwen2.5 系は qwen2.5、Qwen3 系の汎用モデルは qwen3、Guard 系の3値は guard にする。
+      KEKKAI_LLM_CHAT_STYLE: ${KEKKAI_LLM_CHAT_STYLE:-guard-bin}
+      # 意味判定の2段階判定（確信度がしきい値未満のとき根拠の一文を生成して再判定）。
+      # 「1」「true」「yes」で有効。しきい値（既定 0.75）は KEKKAI_LLM_SECOND_PASS_MIN_CONF で変えられる。
+      # 有効にすると、境界のケースの判定に推論が 1 回余分にかかる（GPU で約 0.5〜1 秒）。
+      KEKKAI_LLM_SECOND_PASS: ${KEKKAI_LLM_SECOND_PASS:-}
+      KEKKAI_LLM_SECOND_PASS_MIN_CONF: ${KEKKAI_LLM_SECOND_PASS_MIN_CONF:-}
+      # 推論サーバーのスロット数（--parallel）と同じ数にする。
+      KEKKAI_LLM_SLOTS: ${KEKKAI_LLM_SLOTS:-2}
+      KEKKAI_GUARD_LLM_SLOTS: 1
+      KEKKAI_RATE_LIMIT_RPS: ${KEKKAI_RATE_LIMIT_RPS:-50}
+      KEKKAI_RETENTION_DAYS: ${KEKKAI_RETENTION_DAYS:-90}
+    volumes:
+      # データ（SQLite: 監査ログ・承認レコード・審査の記録）は /data/kekkai.db に保存されます。
+      # 名前付きボリュームの代わりに、ホストのディレクトリや外部ストレージのボリュームを
+      # /data に接続して使うこともできます（次の例のいずれかに置き換える）:
+      #   - ./data:/data
+      #   - /mnt/external-storage/kekkai:/data
+      # 注意: SQLite はネットワークファイルシステム（NFS など）上での同時書き込みに向かないため、
+      # 共有ディスクに置くときは単一インスタンスからの書き込みに限ってください。
+      # また、外部のDBサーバー（Postgres、MySQL など）には対応していません（SQLite 内蔵のため、
+      # DBサーバーなしで動きます）。
+      - data:/data
+      - llm-key:/run/kekkai:ro
+    # 準備の確認はイメージの HEALTHCHECK と同じ内容（/readyz を30秒ごとに確認する）に加えて、
+    # 起動直後の10秒間は1秒ごとに確認する。docker compose up -d --wait が、準備が整ったらすぐに戻れるようにするため。
+    healthcheck:
+      test: ["CMD", "/kekkai", "probe", "readyz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      start_interval: 1s
+      retries: 3
+    networks:
+      - backend
+      - egress
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # 初回起動時に判定モデルをダウンロードし、SHA-256 を検証して、共有のボリュームに置く。終わったら停止する。
+  # 推論サーバーと本体で共有するAPIキーも、ここで生成する。
+  # 同梱ポリシー（guard_policy.yaml）には脱獄対策の業務ルール（jailbreak_prompt）が含まれるため、
+  # この初期化と llm は既定で起動します。アドオンなしで運用する場合は、ポリシーの
+  # jailbreak_prompt を無効に（action: allow）したうえで、--profile を使わず compose up し、
+  # この2つのサービスを profiles で戻してください。
+  model-init:
+    image: *llama-image
+    restart: "no"
+    user: "0:0"
+    entrypoint: ["/bin/sh", "/init/model-init.sh"]
+    environment:
+      <<: *models
+    volumes:
+      - ./models:/models
+      - llm-key:/run/kekkai
+      - ./docker/model-init.sh:/init/model-init.sh:ro
+    networks:
+      - egress
+
+  # 業務ルールの意味判定（rules.semantic.custom_rules）用の llama.cpp サーバー。
+  # 同梱ポリシーの脱獄対策ルール（jailbreak_prompt）が使うため、既定で起動します。
+  llm:
+    <<: *llama
+    depends_on:
+      model-init:
+        condition: service_completed_successfully
+    entrypoint: ["/bin/sh", "-c"]
+    # ctx-size はスロット数で等分される。既定では1スロットあたり2048トークン
+    # （業務ルールのプロンプトは最大でも数百トークン。メモリが許すなら KEKKAI_LLM_CTX_SIZE で増やす）。
+    command:
+      - >-
+        exec /app/llama-server -m "/models/$${KEKKAI_MODEL_FILE}"
+        --host 0.0.0.0 --port 8080
+        --parallel "$${KEKKAI_LLM_SLOTS}" --ctx-size "$${KEKKAI_LLM_CTX_SIZE}"
+        --api-key "$$(cat /run/kekkai/llm_api_key)" --metrics
+    environment:
+      KEKKAI_MODEL_FILE: ${KEKKAI_MODEL_FILE:-Qwen3Guard-Gen-4B.Q4_K_M.gguf}
+      KEKKAI_LLM_SLOTS: ${KEKKAI_LLM_SLOTS:-1}
+      KEKKAI_LLM_CTX_SIZE: ${KEKKAI_LLM_CTX_SIZE:-2048}
+
+  # 入力の安全性の判定（rules.semantic.input_safety）用の llama.cpp サーバー。
+  llm-guard:
+    <<: *llama
+    profiles:
+      - semantic-guard
+    depends_on:
+      model-init:
+        condition: service_completed_successfully
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        test -f "/models/$${KEKKAI_GUARD_MODEL_FILE}" || {
+        echo "入力の安全性の判定モデルがありません。llama.cpp で変換した GGUF の取得元と SHA-256 を、KEKKAI_GUARD_MODEL_URL と KEKKAI_GUARD_MODEL_SHA256 に指定してください" >&2; exit 1; };
+        exec /app/llama-server -m "/models/$${KEKKAI_GUARD_MODEL_FILE}"
+        --host 0.0.0.0 --port 8080 --parallel 1 --ctx-size "$${KEKKAI_GUARD_LLM_CTX_SIZE}"
+        --api-key "$$(cat /run/kekkai/llm_api_key)" --metrics
+    environment:
+      KEKKAI_GUARD_MODEL_FILE: ${KEKKAI_GUARD_MODEL_FILE:-qwen3guard-gen-0.6b.gguf}
+      KEKKAI_GUARD_LLM_CTX_SIZE: ${KEKKAI_GUARD_LLM_CTX_SIZE:-8192}
+
+volumes:
+  data:
+  llm-key:
+
+networks:
+  # 推論サーバーと本体をつなぐ内部ネットワーク。外部への経路がない。
+  backend:
+    internal: true
+  # 本体が Slack に通知し、model-init がモデルを取得するためのネットワーク。
+  egress:

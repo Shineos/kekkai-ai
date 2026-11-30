@@ -1,0 +1,59 @@
+# ---- 非公開の詳細設計（公開リポジトリに含めないこと）----
+docs/internal/
+
+# ---- ローカルツールの作業ディレクトリ ----
+.mimosa/
+.v2c/
+.video_agent/
+/out/
+
+# ---- 機密情報・環境 ----
+.env
+.env.*
+!.env.example
+
+# ---- モデル・データ ----
+/models/
+/data/
+*.gguf
+
+# ---- Go ----
+/kekkai
+/kekkai-ai
+/bin/
+*.test
+coverage.*
+
+# ---- OS ----
+.DS_Store
+Thumbs.db
+
+# ---- フロントエンドのビルド成果物と依存 ----
+node_modules/
+web/admin/dist/
+
+# ---- ローカルのビルド成果物 ----
+/dseval
+*.log
+*api_key*
+
+# ---- ローカルの作業ディレクトリ ----
+.omc/
+.claude/
+
+# ---- フロントエンドの依存 ----
+node_modules/
+
+# ---- ローカルのビルド成果物 ----
+/dseval
+data/
+*.log
+*api_key*
+
+# ---- ローカルの作業ディレクトリ ----
+.omc/
+.claude/
+
+# ---- 管理画面のビルド成果物（docker build がイメージ内で生成する。git には含めない）----
+web/admin/dist/
+internal/admin/static/assets/

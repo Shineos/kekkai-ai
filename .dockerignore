@@ -1,0 +1,18 @@
+# イメージのビルドに必要なものだけをビルドコンテキストに入れる。
+# それ以外（秘密情報、手元のデータ、文書）はすべて除外する。
+*
+!cmd
+!internal
+!web/admin/package.json
+!web/admin/package-lock.json
+!web/admin/src
+!web/admin/index.html
+!web/admin/tsconfig.json
+!web/admin/vite.config.ts
+!web/admin/tailwind.config.ts
+!web/admin/postcss.config.js
+!go.mod
+!go.sum
+!guard_policy.yaml
+**/.DS_Store
+**/*_test.go

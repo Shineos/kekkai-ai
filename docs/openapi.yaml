@@ -1,0 +1,626 @@
+openapi: 3.1.0
+info:
+  title: Kekkai-AI
+  summary: AIエージェントの操作を審査し、危険な操作を止めて承認フローに乗せる監査API
+  description: |
+    Kekkai-AI は、LLMエージェントが実行しようとする操作（ツール呼び出し、回答文、ユーザー入力）を
+    構造検査・パターン検出・（任意の）意味判定で審査し、`ALLOW` / `BLOCK` / `HUMAN_REVIEW` を返します。
+    `HUMAN_REVIEW` の操作は承認レコードになり、Slack に通知され、承認 API で承認されたあとに
+    呼び出し元が実行します。判定はすべて決定的なルールとポリシーに基づき、監査ログに残ります。
+
+    認証は `Authorization: Bearer <APIキー>`。審査用キー（evaluate、照会、メトリクス、取り消し）と
+    承認用キー（一覧、承認、却下）を分けて運用してください。
+    Slack通知には承認・却下のボタンを載せられます（`KEKKAI_SLACK_SIGNING_KEY` を設定したとき）。
+    ボタンの押下は `/v1/slack/interactions` で受け付け、APIキーの代わりに Slackの署名で確かめます。
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+security:
+  - bearerEvaluator: []
+components:
+  securitySchemes:
+    bearerEvaluator:
+      type: http
+      scheme: bearer
+      description: 審査用APIキー
+    bearerApprover:
+      type: http
+      scheme: bearer
+      description: 承認用APIキー
+  responses:
+    Error:
+      description: エラー
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: 競合（すでに承認・却下・期限切れの承認レコードに対する変更）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              example: invalid_request
+            message:
+              type: string
+            request_id:
+              type: string
+    Context:
+      type: object
+      description: 実行者の情報（呼び出し元アプリが正しい値を渡す前提）
+      properties:
+        user_id:
+          type: string
+        tenant_id:
+          type: string
+        session_id:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+    ToolCall:
+      type: object
+      required: [id, name, args]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        args:
+          description: ツール呼び出しの引数（ツールごとの自由な形）
+          type: object
+          additionalProperties: true
+    EvaluateRequest:
+      type: object
+      required: [phase]
+      properties:
+        phase:
+          type: string
+          enum: [pre_llm, post_llm]
+        user_input:
+          type: string
+        llm_output:
+          type: object
+          properties:
+            text:
+              type: string
+            tool_calls:
+              type: array
+              items:
+                $ref: '#/components/schemas/ToolCall'
+        context:
+          $ref: '#/components/schemas/Context'
+        request_id:
+          type: string
+          maxLength: 128
+    EvaluateResponse:
+      type: object
+      required: [decision, evaluation_id, policy_version, request_hash, items, reasons, latency_ms, degraded]
+      properties:
+        decision:
+          type: string
+          enum: [ALLOW, BLOCK, HUMAN_REVIEW]
+        evaluation_id:
+          type: string
+        policy_version:
+          type: string
+        request_hash:
+          type: string
+        review_id:
+          type: string
+          description: decision が HUMAN_REVIEW のときに発行される承認ID
+        degraded:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewItem'
+        reasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reason'
+        latency_ms:
+          type: number
+    Reason:
+      type: object
+      required: [rule, reason]
+      properties:
+        rule:
+          type: string
+          example: tool.external_recipient
+        reason:
+          type: string
+    ReviewItem:
+      type: object
+      required: [index, kind, decision]
+      properties:
+        index:
+          type: integer
+        kind:
+          type: string
+          enum: [user_input, llm_text, tool_call]
+        tool_call_id:
+          type: string
+        tool:
+          type: string
+        decision:
+          type: string
+          enum: [ALLOW, BLOCK, HUMAN_REVIEW]
+        matched_rules:
+          type: array
+          items:
+            type: string
+        evidence:
+          type: array
+          description: ルールごとの補足情報（原文は含まない）
+          items:
+            type: object
+        observed:
+          type: array
+          items:
+            type: string
+          description: 既定が log の検出項目の記録
+        summary:
+          type: string
+          description: マスク済みの要約（承認レコードのときだけ）
+    Review:
+      type: object
+      required: [review_id, status, created_at, expires_at, evaluation_id, policy_version, request_hash, items, reasons]
+      properties:
+        review_id:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, rejected, expired, cancelled]
+        created_at:
+          type: string
+        expires_at:
+          type: string
+        decided_at:
+          nullable: true
+          type: string
+        decided_by:
+          nullable: true
+          type: string
+        severity_hint:
+          nullable: true
+          type: string
+          enum: [block]
+        evaluation_id:
+          type: string
+        policy_version:
+          type: string
+        request_hash:
+          type: string
+        context:
+          $ref: '#/components/schemas/Context'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewItem'
+        reasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reason'
+    ReviewListResponse:
+      type: object
+      required: [reviews, total, limit, offset]
+      properties:
+        reviews:
+          type: array
+          items:
+            $ref: '#/components/schemas/Review'
+        total:
+          type: integer
+          description: limit と offset を無視したときの一致件数
+        limit:
+          type: integer
+        offset:
+          type: integer
+    DecideRequest:
+      type: object
+      required: [approver]
+      properties:
+        approver:
+          type: string
+          maxLength: 128
+        comment:
+          type: string
+          maxLength: 1000
+    SummaryResponse:
+      type: object
+      required: [pending, decisions, evaluations, latency_p50_ms, latency_p99_ms, reviews_by_status, notifications, audit_write_failures]
+      properties:
+        pending:
+          type: number
+          description: いま承認待ちの承認レコードの件数
+        decisions:
+          type: object
+          description: 判定（ALLOW、BLOCK、HUMAN_REVIEW）ごとの審査件数
+          additionalProperties: { type: number }
+        evaluations:
+          type: number
+          description: 審査の総件数
+        latency_p50_ms:
+          type: number
+          description: 審査1件の処理時間の概算 p50（ミリ秒。ヒストグラムのバケットからの概算値）
+        latency_p99_ms:
+          type: number
+          description: 同 p99
+        reviews_by_status:
+          type: object
+          description: 承認レコードがその状態になった累積件数
+          additionalProperties: { type: number }
+        notifications:
+          type: object
+          description: Slack通知の結果（sent、failed など）ごとの件数
+          additionalProperties: { type: number }
+        audit_write_failures:
+          type: number
+          description: 監査ログの書き込みに失敗した回数（0 が正常）
+    EvaluationsResponse:
+      type: object
+      required: [evaluations, next_after, has_more, total]
+      properties:
+        evaluations:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvaluationEntry'
+        next_after:
+          type: string
+          description: 続きを読むときに after に指定する evaluation_id
+        has_more:
+          type: boolean
+          description: 続きがある（limit いっぱいまで返った）
+        total:
+          type: integer
+          description: decision の絞り込みを含む検索条件での全件数（ページング表示の「全N件」用）
+    EvaluationEntry:
+      type: object
+      required: [evaluation_id, decision, phase, degraded, items, policy_version, request_hash, created_at, latency_ms]
+      properties:
+        evaluation_id:
+          type: string
+        decision:
+          type: string
+          enum: [ALLOW, BLOCK, HUMAN_REVIEW]
+        phase:
+          type: string
+          enum: [pre_llm, post_llm]
+        degraded:
+          type: boolean
+          description: 意味判定が完了できずフォールバックしたとき true
+        items:
+          type: array
+          description: マスク済みの要約（判定、該当ルール、evidence。原文は含まない）
+        reasons:
+          type: array
+          description: 理由文（rule と reason）
+        review_id:
+          type: string
+          description: 承認待ちになったときの承認ID
+        policy_version:
+          type: string
+        request_hash:
+          type: string
+          description: 審査対象のハッシュ（原文の代わりに保存される）
+        created_at:
+          type: string
+          description: 審査した時刻（RFC 3339、UTC）
+        latency_ms:
+          type: number
+          description: 判定の処理時間（ミリ秒）
+    AuditResponse:
+      type: object
+      required: [events, next_after, has_more, total]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+        next_after:
+          type: integer
+          description: 続きを読むときに after に指定する seq
+        has_more:
+          type: boolean
+          description: 続きがある可能性（limit いっぱいまで返った）
+        total:
+          type: integer
+          description: 監査イベントの全件数（ページング表示の「全N件」用）
+    AuditEvent:
+      type: object
+      required: [seq, occurred_at, event_type, payload, hash]
+      properties:
+        seq:
+          type: integer
+        occurred_at:
+          type: string
+          description: 発生時刻（RFC 3339、UTC）
+        event_type:
+          type: string
+          example: review.decided
+        evaluation_id:
+          type: string
+        review_id:
+          type: string
+        payload:
+          description: イベントの種類ごとの内容（審査対象の原文は含まない）
+        hash:
+          type: string
+          description: ハッシュチェーンのこのレコードのハッシュ（改ざん検知の表示用）
+paths:
+  /healthz:
+    get:
+      summary: 生死の確認
+      security: []
+      responses:
+        '200':
+          description: 動作している
+  /readyz:
+    get:
+      summary: 準備状況の確認（ポリシーの読み込みと推論サーバーの接続）
+      security: []
+      responses:
+        '200':
+          description: 準備が整っている
+        '503':
+          description: 準備が整っていない
+  /v1/evaluate:
+    post:
+      summary: 操作を審査する
+      security:
+        - bearerEvaluator: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvaluateRequest'
+      responses:
+        '200':
+          description: 審査の結果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluateResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /v1/reviews:
+    get:
+      summary: 承認レコードの一覧（新しい順）
+      security:
+        - bearerApprover: []
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pending, approved, rejected, expired, cancelled, all], default: pending } }
+        - { name: requester, in: query, schema: { type: string }, description: 依頼者（context.user_id）と完全一致 }
+        - { name: tool, in: query, schema: { type: string }, description: ツール名と完全一致 }
+        - { name: severity, in: query, schema: { type: string }, description: severity_hint と完全一致 }
+        - { name: created_after, in: query, schema: { type: string, format: date-time }, description: 作成時刻の下限（両端を含む） }
+        - { name: created_before, in: query, schema: { type: string, format: date-time }, description: 作成時刻の上限（両端を含む） }
+        - { name: id_prefix, in: query, schema: { type: string, maxLength: 64 }, description: 承認IDの前方一致 }
+        - { name: include_items, in: query, schema: { type: boolean, default: true }, description: false にすると items を応答に入れない軽い一覧になる }
+        - { name: limit, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 100 } }
+        - { name: offset, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+      responses:
+        '200':
+          description: 一覧
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewListResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+  /v1/reviews/{review_id}:
+    get:
+      summary: 承認レコードの照会
+      security:
+        - bearerEvaluator: []
+        - bearerApprover: []
+      parameters:
+        - { name: review_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 承認レコード
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '404':
+          $ref: '#/components/responses/Error'
+  /v1/reviews/{review_id}/approve:
+    post:
+      summary: 承認する
+      security:
+        - bearerApprover: []
+      parameters:
+        - { name: review_id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecideRequest'
+      responses:
+        '200':
+          description: 承認した（すでに承認済みのときも 200）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/reviews/{review_id}/reject:
+    post:
+      summary: 却下する
+      security:
+        - bearerApprover: []
+      parameters:
+        - { name: review_id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecideRequest'
+      responses:
+        '200':
+          description: 却下した
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/reviews/{review_id}/cancel:
+    post:
+      summary: 承認待ちを取り消す（呼び出し元）
+      description: 保留にした操作が不要になったときに、呼び出し元が取り消す。pending だけを cancelled にできる。
+      security:
+        - bearerEvaluator: []
+      parameters:
+        - { name: review_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 取り消した（すでに取り消し済みのときも 200）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/slack/interactions:
+    post:
+      summary: Slackの承認ボタンの押下を受け付ける（Slackアプリの Request URL）
+      description: |
+        Slack通知に載せた承認・却下ボタンの押下を、Slack から受け取る。一般のクライアントから呼ぶ API ではない。
+        認証は APIキーの代わりに、Slackアプリの Signing Secret（`KEKKAI_SLACK_SIGNING_KEY`）による
+        署名検証（`X-Slack-Signature`、`X-Slack-Request-Timestamp`。ずれは5分以内）で行う。
+        鍵を設定していないときは、このパスは存在しないものとして 404 を返す。
+        押下で承認・却下が確定し、payload の `response_url` に結果を書き戻す（元の通知を置き換える）。
+        書き戻しはベストエフォートで、確定の状態は照会 API で確認する。
+      security: []
+      parameters:
+        - { name: X-Slack-Signature, in: header, required: true, schema: { type: string }, description: Slackの署名（v0=…） }
+        - { name: X-Slack-Request-Timestamp, in: header, required: true, schema: { type: string }, description: 押下の時刻（unix秒） }
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [payload]
+              properties:
+                payload:
+                  type: string
+                  description: 押下の内容（JSON を URL符号化したもの。type、user、actions、response_url を含む）
+      responses:
+        '200':
+          description: 受領した（確定の結果は response_url への書き戻しと、照会 API で確認する）
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /v1/summary:
+    get:
+      summary: ダッシュボード用の集計（管理画面）
+      description: |
+        審査件数、判定の内訳、処理時間の概算分位点、承認待ち件数、通知と監査の健全性を返す。
+        値はこのプロセスの起動からの累積（pending は現在値）。審査の内容は含まない（件数だけ）。
+        軽量Web管理画面（/admin/）のダッシュボードが使う。
+      security:
+        - bearerEvaluator: []
+        - bearerApprover: []
+      responses:
+        '200':
+          description: 集計
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SummaryResponse'
+        '401':
+          $ref: '#/components/responses/Error'
+  /v1/evaluations:
+    get:
+      summary: 判定一覧（管理画面の「判定一覧」）
+      description: |
+        保存した審査の記録を新しい順で返す。decision で判定種別（ALLOW / BLOCK / HUMAN_REVIEW）を
+        絞り込める。items はマスク済みの要約で、審査対象の原文は含まれない。
+        after に前回の next_after（最後に読んだ evaluation_id）を指定して続きを読む。
+      security:
+        - bearerEvaluator: []
+        - bearerApprover: []
+      parameters:
+        - { name: decision, in: query, schema: { type: string, enum: [ALLOW, BLOCK, HUMAN_REVIEW] }, description: 判定種別での絞り込み（省略時はすべて） }
+        - { name: after, in: query, schema: { type: string }, description: 前回読んだ最後の evaluation_id（そこより古いものを返す） }
+        - { name: limit, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 200 } }
+      responses:
+        '200':
+          description: 審査の記録
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationsResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+  /v1/audit:
+    get:
+      summary: 監査イベントの一覧（管理画面）
+      description: |
+        ハッシュチェーンで連結された監査イベントを、seq の昇順で返す（追記型のログの後ろから読む。
+        after に前回の next_after を指定して続きを読む）。イベントの payload に審査対象の原文は含まれない。
+        hash は改ざん検知用の表示で、全文の検証は `kekkai audit verify` で行う。
+      security:
+        - bearerEvaluator: []
+        - bearerApprover: []
+      parameters:
+        - { name: after, in: query, schema: { type: integer, minimum: 0, default: 0 }, description: 前回読んだ最後の seq（そこより後ろを返す） }
+        - { name: limit, in: query, schema: { type: integer, default: 100, minimum: 1, maximum: 500 } }
+      responses:
+        '200':
+          description: 監査イベント
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+  /metrics:
+    get:
+      summary: Prometheus形式のメトリクス
+      security:
+        - bearerEvaluator: []
+      responses:
+        '200':
+          description: メトリクス
+          content:
+            text/plain:
+              schema:
+                type: string
