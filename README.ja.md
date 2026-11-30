@@ -1,7 +1,4 @@
-[English](README.md) | 日本語
-
 # ⛩️ Kekkai-AI（結界AI）
-
 
 **AIエージェントの「暴走」と「誤操作」を、ツール実行の直前で防ぐ、完全疎結合型の国産AIガードレール・エンジン**
 
@@ -9,6 +6,8 @@
 [![Go](https://img.shields.io/badge/Go-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![Core](https://img.shields.io/badge/core-Go%20%2B%20SQLite-blue.svg)](docs/architecture.md)
 [![Deployment](https://img.shields.io/badge/deployment-Docker-2496ED?logo=docker&logoColor=white)](docs/deployment.md)
+
+[English](README.md) | 日本語
 
 **Kekkai-AI** は、企業のAIエージェントやチャットボットから完全に切り離された「独立した審査API」として動作する、オンプレミス対応のガードレールツールです。
 
