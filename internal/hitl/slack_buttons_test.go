@@ -3,7 +3,7 @@ package hitl
 import (
 	"testing"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/model"
+	"github.com/Shineos/kekkai-ai/internal/engine/model"
 )
 
 // 承認ボタン。Signing Secret を設定したとき（buttons が真のとき）だけ、

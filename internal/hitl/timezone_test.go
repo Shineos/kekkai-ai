@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/model"
+	"github.com/Shineos/kekkai-ai/internal/engine/model"
 )
 
 // 通知に時刻を書くときのタイムゾーンはポリシーで変えられる。指定がなければ日本時間。

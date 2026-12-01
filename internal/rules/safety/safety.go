@@ -8,9 +8,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/llm"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/semantic"
+	"github.com/Shineos/kekkai-ai/internal/engine"
+	"github.com/Shineos/kekkai-ai/internal/engine/llm"
+	"github.com/Shineos/kekkai-ai/internal/engine/semantic"
 )
 
 // Pack は、入力の安全性の判定アダプタのルールパック。

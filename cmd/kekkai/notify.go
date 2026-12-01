@@ -13,13 +13,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/config"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/semantic"
-	"github.com/GuangxiZheng/kekkai-ai/internal/hitl"
-	"github.com/GuangxiZheng/kekkai-ai/internal/httpx"
-	"github.com/GuangxiZheng/kekkai-ai/internal/rules/jp_pii"
-	"github.com/GuangxiZheng/kekkai-ai/internal/rules/tools"
+	"github.com/Shineos/kekkai-ai/internal/config"
+	"github.com/Shineos/kekkai-ai/internal/engine"
+	"github.com/Shineos/kekkai-ai/internal/engine/semantic"
+	"github.com/Shineos/kekkai-ai/internal/hitl"
+	"github.com/Shineos/kekkai-ai/internal/httpx"
+	"github.com/Shineos/kekkai-ai/internal/rules/jp_pii"
+	"github.com/Shineos/kekkai-ai/internal/rules/tools"
 )
 
 // notifySampleNotice は、見本の通知の先頭に載せる文。実際の承認待ちではないことを、受け取った人に伝える。

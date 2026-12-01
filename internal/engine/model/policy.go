@@ -7,7 +7,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/notifytpl"
+	"github.com/Shineos/kekkai-ai/internal/notifytpl"
 )
 
 // Policy は、検証を終えたポリシー（guard_policy.yaml）の内容。

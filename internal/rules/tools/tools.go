@@ -6,10 +6,10 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/model"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/pattern"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/structural"
+	"github.com/Shineos/kekkai-ai/internal/engine"
+	"github.com/Shineos/kekkai-ai/internal/engine/model"
+	"github.com/Shineos/kekkai-ai/internal/engine/pattern"
+	"github.com/Shineos/kekkai-ai/internal/engine/structural"
 )
 
 // ルールID。

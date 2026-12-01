@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/httpx"
+	"github.com/Shineos/kekkai-ai/internal/httpx"
 )
 
 // evaluationsHandler は、審査の記録を新しい順に返す（GET /v1/evaluations）。

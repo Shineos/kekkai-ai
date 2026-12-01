@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/store"
+	"github.com/Shineos/kekkai-ai/internal/store"
 )
 
 // イベントの種類。

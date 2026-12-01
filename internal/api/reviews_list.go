@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/httpx"
-	"github.com/GuangxiZheng/kekkai-ai/internal/store"
+	"github.com/Shineos/kekkai-ai/internal/httpx"
+	"github.com/Shineos/kekkai-ai/internal/store"
 )
 
 // 一覧の既定と上限。1ページの既定は 20 件、最大 100 件。

@@ -3,7 +3,7 @@ package semantic
 import (
 	"testing"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/pattern"
+	"github.com/Shineos/kekkai-ai/internal/engine/pattern"
 )
 
 // 意味判定を操ろうとする指示らしい書き方。正規化済みの文章で判定する。

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/llm"
+	"github.com/Shineos/kekkai-ai/internal/engine/llm"
 )
 
 // トークン確率から判定を得る。確信度は数字3種の確率を正規化した値のうち最も高いもの。

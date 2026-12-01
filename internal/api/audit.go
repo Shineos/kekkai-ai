@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/httpx"
+	"github.com/Shineos/kekkai-ai/internal/httpx"
 )
 
 // auditHandler は、監査イベントの新しいものから順に返す（GET /v1/audit）。

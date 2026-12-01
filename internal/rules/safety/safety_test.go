@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/llm"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/semantic"
+	"github.com/Shineos/kekkai-ai/internal/engine"
+	"github.com/Shineos/kekkai-ai/internal/engine/llm"
+	"github.com/Shineos/kekkai-ai/internal/engine/semantic"
 )
 
 // モデルの出力の解析。判定とカテゴリ。解析できないものはエラー。

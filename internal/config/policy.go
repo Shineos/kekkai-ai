@@ -21,12 +21,12 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/model"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/semantic"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/structural"
-	"github.com/GuangxiZheng/kekkai-ai/internal/httpx"
-	"github.com/GuangxiZheng/kekkai-ai/internal/notifytpl"
+	"github.com/Shineos/kekkai-ai/internal/engine"
+	"github.com/Shineos/kekkai-ai/internal/engine/model"
+	"github.com/Shineos/kekkai-ai/internal/engine/semantic"
+	"github.com/Shineos/kekkai-ai/internal/engine/structural"
+	"github.com/Shineos/kekkai-ai/internal/httpx"
+	"github.com/Shineos/kekkai-ai/internal/notifytpl"
 )
 
 var (

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/model"
+	"github.com/Shineos/kekkai-ai/internal/engine/model"
 )
 
 // リクエストの上限（内部設計の検証の表）。

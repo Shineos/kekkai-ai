@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/testutil"
+	"github.com/Shineos/kekkai-ai/internal/testutil"
 )
 
 const proxyUserURL = "http://user:secret@10.0.0.5:3128"

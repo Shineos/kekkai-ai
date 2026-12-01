@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/llm"
+	"github.com/Shineos/kekkai-ai/internal/engine/llm"
 )
 
 // ruleJudgeSystem は、業務ルールの判定で固定するシステムプロンプト。

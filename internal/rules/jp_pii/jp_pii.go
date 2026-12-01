@@ -5,9 +5,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/model"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/pattern"
+	"github.com/Shineos/kekkai-ai/internal/engine"
+	"github.com/Shineos/kekkai-ai/internal/engine/model"
+	"github.com/Shineos/kekkai-ai/internal/engine/pattern"
 )
 
 // Pack は、日本の個人情報の検出器のルールパック。

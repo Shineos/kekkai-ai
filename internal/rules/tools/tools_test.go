@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/model"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/structural"
+	"github.com/Shineos/kekkai-ai/internal/engine/model"
+	"github.com/Shineos/kekkai-ai/internal/engine/structural"
 )
 
 type emitted struct {

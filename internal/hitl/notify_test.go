@@ -17,14 +17,14 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/model"
-	"github.com/GuangxiZheng/kekkai-ai/internal/httpx"
-	"github.com/GuangxiZheng/kekkai-ai/internal/notifytpl"
-	"github.com/GuangxiZheng/kekkai-ai/internal/rules/jp_pii"
-	"github.com/GuangxiZheng/kekkai-ai/internal/rules/tools"
-	"github.com/GuangxiZheng/kekkai-ai/internal/store"
-	"github.com/GuangxiZheng/kekkai-ai/internal/testutil"
+	"github.com/Shineos/kekkai-ai/internal/engine"
+	"github.com/Shineos/kekkai-ai/internal/engine/model"
+	"github.com/Shineos/kekkai-ai/internal/httpx"
+	"github.com/Shineos/kekkai-ai/internal/notifytpl"
+	"github.com/Shineos/kekkai-ai/internal/rules/jp_pii"
+	"github.com/Shineos/kekkai-ai/internal/rules/tools"
+	"github.com/Shineos/kekkai-ai/internal/store"
+	"github.com/Shineos/kekkai-ai/internal/testutil"
 )
 
 // テスト専用のダミーのWebhook URL。実際の送信は模擬の transport が受け取る。

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/store"
+	"github.com/Shineos/kekkai-ai/internal/store"
 )
 
 func testLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }

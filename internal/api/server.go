@@ -10,14 +10,14 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/admin"
-	"github.com/GuangxiZheng/kekkai-ai/internal/audit"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/model"
-	"github.com/GuangxiZheng/kekkai-ai/internal/hitl"
-	"github.com/GuangxiZheng/kekkai-ai/internal/httpx"
-	"github.com/GuangxiZheng/kekkai-ai/internal/metrics"
-	"github.com/GuangxiZheng/kekkai-ai/internal/store"
+	"github.com/Shineos/kekkai-ai/internal/admin"
+	"github.com/Shineos/kekkai-ai/internal/audit"
+	"github.com/Shineos/kekkai-ai/internal/engine"
+	"github.com/Shineos/kekkai-ai/internal/engine/model"
+	"github.com/Shineos/kekkai-ai/internal/hitl"
+	"github.com/Shineos/kekkai-ai/internal/httpx"
+	"github.com/Shineos/kekkai-ai/internal/metrics"
+	"github.com/Shineos/kekkai-ai/internal/store"
 )
 
 // reviewTimeout は、承認レコードの照会・承認・却下のハンドラーの期限。

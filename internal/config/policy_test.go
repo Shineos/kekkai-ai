@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/model"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/semantic"
-	"github.com/GuangxiZheng/kekkai-ai/internal/rules/jp_pii"
-	"github.com/GuangxiZheng/kekkai-ai/internal/rules/tools"
+	"github.com/Shineos/kekkai-ai/internal/engine"
+	"github.com/Shineos/kekkai-ai/internal/engine/model"
+	"github.com/Shineos/kekkai-ai/internal/engine/semantic"
+	"github.com/Shineos/kekkai-ai/internal/rules/jp_pii"
+	"github.com/Shineos/kekkai-ai/internal/rules/tools"
 )
 
 // dictRulesYAML は、n 件の辞書ルールの YAML を作る（件数上限のテスト用。ID は d0、d1、… と重複しない）。

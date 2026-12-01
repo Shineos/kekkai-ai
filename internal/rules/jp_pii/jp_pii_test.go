@@ -3,8 +3,8 @@ package jp_pii
 import (
 	"testing"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/pattern"
+	"github.com/Shineos/kekkai-ai/internal/engine"
+	"github.com/Shineos/kekkai-ai/internal/engine/pattern"
 )
 
 func newRegistry(t *testing.T) *engine.Registry {

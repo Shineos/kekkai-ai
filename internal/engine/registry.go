@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/model"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/pattern"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/semantic"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/structural"
+	"github.com/Shineos/kekkai-ai/internal/engine/model"
+	"github.com/Shineos/kekkai-ai/internal/engine/pattern"
+	"github.com/Shineos/kekkai-ai/internal/engine/semantic"
+	"github.com/Shineos/kekkai-ai/internal/engine/structural"
 )
 
 // Registry は拡張点の登録簿。登録は起動時に一度だけ行い、あとは読み出し専用にする。

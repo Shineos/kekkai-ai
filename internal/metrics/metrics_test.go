@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/model"
+	"github.com/Shineos/kekkai-ai/internal/engine/model"
 )
 
 // Snapshot は、審査の件数と判定の内訳、承認待ちの件数を集める。

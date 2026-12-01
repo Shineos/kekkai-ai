@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/httpx"
+	"github.com/Shineos/kekkai-ai/internal/httpx"
 )
 
 // summaryHandler は、管理画面のダッシュボード用の集計を返す（GET /v1/summary）。

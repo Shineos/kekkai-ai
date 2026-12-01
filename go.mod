@@ -1,4 +1,4 @@
-module github.com/GuangxiZheng/kekkai-ai
+module github.com/Shineos/kekkai-ai
 
 go 1.26.0
 

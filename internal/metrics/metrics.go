@@ -11,7 +11,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/model"
+	"github.com/Shineos/kekkai-ai/internal/engine/model"
 )
 
 // Metrics は、このプロセスのメトリクス一式。専用のレジストリに入れる（既定のレジストリは使わない）。

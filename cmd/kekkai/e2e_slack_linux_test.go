@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/testutil"
+	"github.com/Shineos/kekkai-ai/internal/testutil"
 )
 
 // Slack通知の経路を通しで確認する（SSL_CERT_FILE でシステムの認証局を差し替えられる Linux だけ）。

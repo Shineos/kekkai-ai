@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/model"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/pattern"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/semantic"
-	"github.com/GuangxiZheng/kekkai-ai/internal/rules/jp_pii"
-	"github.com/GuangxiZheng/kekkai-ai/internal/rules/tools"
+	"github.com/Shineos/kekkai-ai/internal/engine"
+	"github.com/Shineos/kekkai-ai/internal/engine/model"
+	"github.com/Shineos/kekkai-ai/internal/engine/pattern"
+	"github.com/Shineos/kekkai-ai/internal/engine/semantic"
+	"github.com/Shineos/kekkai-ai/internal/rules/jp_pii"
+	"github.com/Shineos/kekkai-ai/internal/rules/tools"
 )
 
 func ptr(f float64) *float64 { return &f }

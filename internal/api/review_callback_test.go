@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/callback"
-	"github.com/GuangxiZheng/kekkai-ai/internal/httpx"
+	"github.com/Shineos/kekkai-ai/internal/callback"
+	"github.com/Shineos/kekkai-ai/internal/httpx"
 )
 
 // fakeCallback は、コールバックの受け先の模擬。届いたイベントを記録する。

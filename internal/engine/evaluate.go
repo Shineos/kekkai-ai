@@ -13,10 +13,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/llm"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/model"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/pattern"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/semantic"
+	"github.com/Shineos/kekkai-ai/internal/engine/llm"
+	"github.com/Shineos/kekkai-ai/internal/engine/model"
+	"github.com/Shineos/kekkai-ai/internal/engine/pattern"
+	"github.com/Shineos/kekkai-ai/internal/engine/semantic"
 )
 
 // ルールID。

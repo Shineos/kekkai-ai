@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/audit"
-	"github.com/GuangxiZheng/kekkai-ai/internal/store"
+	"github.com/Shineos/kekkai-ai/internal/audit"
+	"github.com/Shineos/kekkai-ai/internal/store"
 )
 
 const (

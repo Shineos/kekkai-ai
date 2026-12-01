@@ -15,11 +15,11 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/audit"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/model"
-	"github.com/GuangxiZheng/kekkai-ai/internal/httpx"
-	"github.com/GuangxiZheng/kekkai-ai/internal/notifytpl"
-	"github.com/GuangxiZheng/kekkai-ai/internal/store"
+	"github.com/Shineos/kekkai-ai/internal/audit"
+	"github.com/Shineos/kekkai-ai/internal/engine/model"
+	"github.com/Shineos/kekkai-ai/internal/httpx"
+	"github.com/Shineos/kekkai-ai/internal/notifytpl"
+	"github.com/Shineos/kekkai-ai/internal/store"
 )
 
 const (

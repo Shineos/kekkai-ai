@@ -5,8 +5,8 @@ import (
 	"math"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/model"
-	"github.com/GuangxiZheng/kekkai-ai/internal/hitl"
+	"github.com/Shineos/kekkai-ai/internal/engine/model"
+	"github.com/Shineos/kekkai-ai/internal/hitl"
 )
 
 type reasonJSON struct {

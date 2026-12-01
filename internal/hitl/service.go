@@ -11,13 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/audit"
-	"github.com/GuangxiZheng/kekkai-ai/internal/callback"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/model"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/pattern"
-	"github.com/GuangxiZheng/kekkai-ai/internal/ids"
-	"github.com/GuangxiZheng/kekkai-ai/internal/store"
+	"github.com/Shineos/kekkai-ai/internal/audit"
+	"github.com/Shineos/kekkai-ai/internal/callback"
+	"github.com/Shineos/kekkai-ai/internal/engine"
+	"github.com/Shineos/kekkai-ai/internal/engine/model"
+	"github.com/Shineos/kekkai-ai/internal/engine/pattern"
+	"github.com/Shineos/kekkai-ai/internal/ids"
+	"github.com/Shineos/kekkai-ai/internal/store"
 )
 
 // Metrics は、承認フローが記録するメトリクス。

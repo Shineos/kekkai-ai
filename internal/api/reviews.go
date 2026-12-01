@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/hitl"
-	"github.com/GuangxiZheng/kekkai-ai/internal/httpx"
-	"github.com/GuangxiZheng/kekkai-ai/internal/store"
+	"github.com/Shineos/kekkai-ai/internal/hitl"
+	"github.com/Shineos/kekkai-ai/internal/httpx"
+	"github.com/Shineos/kekkai-ai/internal/store"
 )
 
 // readJSONBody は、JSON の本文を読む。上限超過と Content-Type の誤りを、対応するエラーで応答する。

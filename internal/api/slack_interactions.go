@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/hitl"
-	"github.com/GuangxiZheng/kekkai-ai/internal/httpx"
-	"github.com/GuangxiZheng/kekkai-ai/internal/slackinteract"
-	"github.com/GuangxiZheng/kekkai-ai/internal/store"
+	"github.com/Shineos/kekkai-ai/internal/hitl"
+	"github.com/Shineos/kekkai-ai/internal/httpx"
+	"github.com/Shineos/kekkai-ai/internal/slackinteract"
+	"github.com/Shineos/kekkai-ai/internal/store"
 )
 
 // slackBodyMax は、Slackの押下の本文の上限。Slackのペイロードはこれより十分小さい。

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/semantic"
-	"github.com/GuangxiZheng/kekkai-ai/internal/httpx"
+	"github.com/Shineos/kekkai-ai/internal/engine/semantic"
+	"github.com/Shineos/kekkai-ai/internal/httpx"
 )
 
 // 環境変数の名前。

@@ -23,7 +23,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/config"
+	"github.com/Shineos/kekkai-ai/internal/config"
 )
 
 // 通し試験（End-to-End）。

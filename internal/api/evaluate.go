@@ -9,13 +9,13 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/GuangxiZheng/kekkai-ai/internal/audit"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine"
-	"github.com/GuangxiZheng/kekkai-ai/internal/engine/model"
-	"github.com/GuangxiZheng/kekkai-ai/internal/hitl"
-	"github.com/GuangxiZheng/kekkai-ai/internal/httpx"
-	"github.com/GuangxiZheng/kekkai-ai/internal/ids"
-	"github.com/GuangxiZheng/kekkai-ai/internal/store"
+	"github.com/Shineos/kekkai-ai/internal/audit"
+	"github.com/Shineos/kekkai-ai/internal/engine"
+	"github.com/Shineos/kekkai-ai/internal/engine/model"
+	"github.com/Shineos/kekkai-ai/internal/hitl"
+	"github.com/Shineos/kekkai-ai/internal/httpx"
+	"github.com/Shineos/kekkai-ai/internal/ids"
+	"github.com/Shineos/kekkai-ai/internal/store"
 )
 
 // evaluate は、入力、回答、ツール呼び出しを審査して判定を返す（POST /v1/evaluate）。
