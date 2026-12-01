@@ -4,7 +4,7 @@ All notable changes to Kekkai-AI are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [SemVer](https://semver.org/).
 
-## Unreleased
+## v0.1.1 — 2026-12-01
 
 ### Fixed
 - **Module path** is now `github.com/Shineos/kekkai-ai`, matching the published
