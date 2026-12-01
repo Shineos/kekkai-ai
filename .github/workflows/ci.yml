@@ -1,7 +1,8 @@
 # CI for Kekkai-AI.
 # Go 側（build / vet / test -race / golangci-lint）と、管理画面（web/admin）のビルド確認を行う。
-# テストは CGO フリーの pure-Go ビルドを前提とするため、CGO_ENABLED=0 で実行する
-# （Dockerfile と同じ単一の静的ビルド経路に合わせている）。
+# テストは -race で実行する（race 検出器は CGO を要求する。pure-Go の modernc.org/sqlite は
+# CGO の有無で挙動が変わらない）。静的ビルド経路（Dockerfile と同じ CGO_ENABLED=0）は
+# Build ステップで確認する。
 name: CI
 
 on:
@@ -23,11 +24,11 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: Build
-        run: go build ./...
+        run: CGO_ENABLED=0 go build ./...
       - name: Vet
         run: go vet ./...
       - name: Test
-        run: CGO_ENABLED=0 go test -race -timeout 10m ./...
+        run: go test -race -timeout 10m ./...
 
   lint:
     name: golangci-lint
@@ -41,7 +42,7 @@ jobs:
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v7
         with:
-          version: v2.5
+          version: v2.15
           args: --timeout 5m
 
   admin-ui:
