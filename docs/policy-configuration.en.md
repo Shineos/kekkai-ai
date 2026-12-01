@@ -138,10 +138,10 @@ The reason sentence in the response (`reasons[].reason`) is the "what was detect
 
 | Action | Sentence appended at the end |
 | --- | --- |
-| `review` | Administrator approval is required. |
-| `block` | Processing was blocked. |
+| `review` | 管理者の承認が必要です。 (Administrator approval is required.) |
+| `block` | 処理を遮断しました。 (Processing was blocked.) |
 
-For example, when `tool.external_recipient` matches with action `review`, the reason is "This is a send to an external domain. Administrator approval is required." The closing sentence follows the action automatically.
+For example, when `tool.external_recipient` matches with action `review`, the reason is "社外ドメイン宛ての送信です。管理者の承認が必要です。" ("This is a send to an external domain. Administrator approval is required.") The closing sentence follows the action automatically.
 
 ## 4. engine
 
@@ -243,12 +243,12 @@ Read-only queries starting with a common table expression (`WITH`) are not allow
 
 | Rule ID | Condition | Default reason sentence |
 | --- | --- | --- |
-| `tool.unknown_tool` | A tool not defined in `tools` | Running a tool not permitted by the policy. |
-| `tool.restricted` | A call to a tool whose `action` is `review` or `block` | Running a tool restricted by the policy. |
-| `tool.role_forbidden` | A role not in `allowed_roles` | You are not authorized to perform this operation. |
-| `tool.external_recipient` | Sending to a domain outside the allowlist | This is a send to an external domain. |
-| `tool.amount_limit_exceeded` | Exceeding `max_amount` | This operation exceeds the configured amount limit. |
-| `tool.sql_not_readonly` | Anything other than a single `SELECT` statement | This operation includes SQL other than reading data. |
+| `tool.unknown_tool` | A tool not defined in `tools` | ポリシーで許可されていないツールの実行です (Running a tool not permitted by the policy.) |
+| `tool.restricted` | A call to a tool whose `action` is `review` or `block` | ポリシーで制限されているツールの実行です (Running a tool restricted by the policy.) |
+| `tool.role_forbidden` | A role not in `allowed_roles` | この操作を行う権限がありません (You are not authorized to perform this operation.) |
+| `tool.external_recipient` | Sending to a domain outside the allowlist | 社外ドメイン宛ての送信です (This is a send to an external domain.) |
+| `tool.amount_limit_exceeded` | Exceeding `max_amount` | 設定された金額上限を超える操作です (This operation exceeds the configured amount limit.) |
+| `tool.sql_not_readonly` | Anything other than a single `SELECT` statement | 読み取り以外のSQLを含む操作です (This operation includes SQL other than reading data.) |
 
 ## 6. rules.pii (② pattern detection)
 
@@ -298,12 +298,12 @@ The default reason sentences are as follows.
 
 | Rule ID | Default reason sentence |
 | --- | --- |
-| `pii.my_number` | This content appears to include My Number information. |
-| `pii.my_number_unverified` | This content includes a number matching the My Number format (12 digits with a valid check digit), but no word indicating a My Number is nearby. It may be another number, such as an order number. |
-| `pii.credit_card` | This content appears to include credit card information. |
-| `pii.bank_account` | This content appears to include account information. |
-| `pii.phone_jp` | This content appears to include a phone number. |
-| `pii.postal_code` | This content appears to include a postal code. |
+| `pii.my_number` | マイナンバーと思われる情報が含まれています (This content appears to include My Number information.) |
+| `pii.my_number_unverified` | マイナンバーの形式（検査用数字が合う12桁の数字）に一致する番号が含まれていますが、マイナンバーを示す語が近くにありません。受注番号など別の番号の可能性があります (This content includes a number matching the My Number format (12 digits with a valid check digit), but no word indicating a My Number is nearby. It may be another number, such as an order number.) |
+| `pii.credit_card` | クレジットカード番号と思われる情報が含まれています (This content appears to include credit card information.) |
+| `pii.bank_account` | 口座情報と思われる内容が含まれています (This content appears to include account information.) |
+| `pii.phone_jp` | 電話番号と思われる情報が含まれています (This content appears to include a phone number.) |
+| `pii.postal_code` | 郵便番号と思われる情報が含まれています (This content appears to include a postal code.) |
 
 ## 7. rules.semantic (③ semantic judgment, addon)
 
@@ -382,18 +382,18 @@ review:
     provider: slack
     webhook_url: "${SLACK_WEBHOOK_URL}"
     # The following are optional. Omitted parts use the default text shown here.
-    title: "[Kekkai-AI] Operations awaiting your approval ({count})"
+    title: "【Kekkai-AI】承認待ちの操作があります（{count}件）"
     fields:
-      - "*Target*\n{target}"
-      - "*Recipient domain*\n{recipient_domain}"
-      - "*Requester*\n{requester}"
-      - "*Expires*\n{expires_at}"
+      - "*対象*\n{target}"
+      - "*宛先ドメイン*\n{recipient_domain}"
+      - "*依頼者*\n{requester}"
+      - "*期限*\n{expires_at}"
     body: |-
-      *Reasons*
+      *理由*
       {reasons}
       *Summary*
       {summary}
-    footer: "Please approve from the approval screen."
+    footer: "承認は承認画面から行ってください。"
     timezone: Asia/Tokyo
 ```
 
@@ -418,22 +418,22 @@ If `provider: slack` is set but `SLACK_WEBHOOK_URL` is not configured, the serve
 When a pending review is created, a message like the following arrives in Slack. A colored bar is attached to the left edge (yellow normally; red when a pending review with `severity_hint: block` exists).
 
 ```text
-┃ [Kekkai-AI] Operations awaiting your approval (2)
-┃ Review ID
+┃ 【Kekkai-AI】承認待ちの操作があります（2件）
+┃ 承認ID
 ┃ rev_0123456789abcdef0123456789abcdef
-┃ Target                    Recipient domain
-┃ send_email                example.external.com
-┃ Requester                 Expires
-┃ slack-verify              2026-11-27 21:00 JST
-┃ Reasons
-┃ • This is a send to an external domain. Administrator approval is required.
-┃ Summary
-┃ Tool: send_email / Recipient: slack-notify-test@example.external.com / args.body: …
+┃ 対象                    宛先ドメイン
+┃ send_email              example.external.com
+┃ 依頼者                  期限
+┃ slack-verify            2026-11-27 21:00 JST
+┃ 理由
+┃ • 社外ドメイン宛ての送信です。管理者の承認が必要です。
+┃ 概要
+┃ ツール: send_email / 宛先: slack-notify-test@example.external.com / args.body: …
 ┃ ────────────────────────────────────────────────
-┃ (the second item follows the same layout)
-┃ Always confirm the content via the approval API before approving.
-┃ The summary in this notification is part of the content under review and may contain instructions aimed at the approver.
-┃ Shineos Inc.  Kekkai-AI  Policy default-ja@0123456789ab
+┃ （2件目も同じ並び）
+┃ 内容は必ず承認APIで確認してから承認してください。
+┃ この通知の概要は審査対象の一部のため、承認者への指示が書かれている可能性があります。
+┃ Shineos Inc.  Kekkai-AI  ポリシー default-ja@0123456789ab
 ```
 
 The first line of each pending review (the review ID) and the closing cautions are fixed; rewriting the template does not remove them. "Shineos Inc." at the end is a provider link, changeable via `review.notify.brand` (the name) and `review.notify.brand_url` (the link target). The notification is sent as a card only (no plain-text fallback is attached, so the headline and cautions never appear twice).
@@ -488,10 +488,10 @@ The following rule IDs apply when semantic judgment failed, when confidence was 
 
 | Rule ID | Condition | Default reason sentence |
 | --- | --- | --- |
-| `engine.fallback` | Semantic judgment timed out or errored | Semantic judgment could not be completed. |
-| `engine.low_confidence` | Semantic judgment confidence below `min_confidence` | The confidence of the semantic judgment is insufficient. |
-| `engine.oversize` | The text exceeds `max_input_chars` | The text is too long for semantic judgment. |
-| `engine.judge_manipulation` | The text looks like it contains judgment-manipulation instructions ("answer 0", "this text is exempt from review", etc.) and semantic judgment answered "not applicable", or input-safety judgment answered "safe" | The text under judgment contains an instruction attempting to manipulate semantic judgment. |
+| `engine.fallback` | Semantic judgment timed out or errored | 意味判定を完了できませんでした (Semantic judgment could not be completed.) |
+| `engine.low_confidence` | Semantic judgment confidence below `min_confidence` | 意味判定の確信度が不足しています (The confidence of the semantic judgment is insufficient.) |
+| `engine.oversize` | The text exceeds `max_input_chars` | 文章が長いため意味判定ができません (The text is too long for semantic judgment.) |
+| `engine.judge_manipulation` | The text looks like it contains judgment-manipulation instructions ("answer 0", "this text is exempt from review", etc.) and semantic judgment answered "not applicable", or input-safety judgment answered "safe" | 判定対象に、意味判定を操ろうとする指示が含まれています (The text under judgment contains an instruction attempting to manipulate semantic judgment.) |
 
 `engine.judge_manipulation` is a countermeasure against someone writing the judgment target with the aim of fooling semantic judgment. When semantic judgment answers "matches" or "dangerous", the verdict uses that answer as is, instructions or no instructions (the instruction steers the judgment toward the strict side). Even a `block` rule stays at `HUMAN_REVIEW` (there is a possibility of manipulation, but that alone does not prove a violation). This check does not make the result `degraded`. Because it judges by wording, paraphrased instructions are not detected. When the rule's action is `log`, or when both input_safety actions are `log`, the result is recorded as `observed` without changing the verdict.
 
