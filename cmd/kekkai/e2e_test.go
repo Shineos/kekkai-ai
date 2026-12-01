@@ -176,6 +176,12 @@ func startServer(t *testing.T, env map[string]string) *server {
 	setServerEnv(t, env, addr, s.evaluator, s.approver)
 	s.base = "http://" + addr
 	s.launch()
+	// テストが失敗したときだけサーバーのログを添える（CI だけで再現する障害の調査用）。
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("---- サーバーログ ----\n%s", s.logs.String())
+		}
+	})
 	return s
 }
 
