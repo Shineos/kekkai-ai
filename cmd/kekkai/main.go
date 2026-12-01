@@ -398,10 +398,10 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 
 	srv := api.New(api.Options{
 		Engine: eng, Policy: pol, Store: st, Reviews: reviews, Audit: aud, Metrics: m, Log: log,
-		Evaluator:       httpx.NewKeySet(cfg.EvaluatorKeys),
-		Approver:        httpx.NewKeySet(cfg.ApproverKeys),
-		ApproverLabels:  approverLabels,
-		RateLimitRPS:    cfg.RateLimitRPS,
+		Evaluator:      httpx.NewKeySet(cfg.EvaluatorKeys),
+		Approver:       httpx.NewKeySet(cfg.ApproverKeys),
+		ApproverLabels: approverLabels,
+		RateLimitRPS:   cfg.RateLimitRPS,
 		// 審査ハンドラーの期限。意味判定のタイムアウトに、判定後の保存（承認レコードと監査イベントの
 		// トランザクション）の分を上乗せする。保存の余裕は1秒では足りなかった（200件同時の書き込みが
 		// 遅いCIランナーで期限切れになり、判定済みの HUMAN_REVIEW が 500 になった。2026-12-02）。
@@ -424,10 +424,10 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 		// 書くとき、WriteTimeout 15秒が同時刻に接続を切るため、安全側の HUMAN_REVIEW が呼び出し元に
 		// 届かない（2026-12-02 の負荷試験で実機確認。docs/internal/plans/2026-12-02-server-verification.md）。
 		// 余裕をもって LLM タイムアウト + 6 秒とする。
-		WriteTimeout: cfg.LLMTimeout + 6*time.Second,
-		IdleTimeout:       60 * time.Second,
-		MaxHeaderBytes:    1 << 16,
-		ErrorLog:          discardLogger,
+		WriteTimeout:   cfg.LLMTimeout + 6*time.Second,
+		IdleTimeout:    60 * time.Second,
+		MaxHeaderBytes: 1 << 16,
+		ErrorLog:       discardLogger,
 	}
 
 	// シグナルを受け取ったら ctx がキャンセルされる。
