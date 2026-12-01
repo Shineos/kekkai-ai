@@ -51,7 +51,7 @@ func TestListReviews(t *testing.T) {
 		t.Fatalf("いない依頼者: total=%d ids=%v", total, ids)
 	}
 	// ツール（review_items の tool）。
-	ids, total = list(ReviewFilter{Tool: "send_email", Limit: 10})
+	_, total = list(ReviewFilter{Tool: "send_email", Limit: 10})
 	if total != 3 {
 		t.Fatalf("ツール: total=%d", total)
 	}

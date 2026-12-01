@@ -21,9 +21,8 @@ type recorded struct {
 }
 
 type stubMetrics struct {
-	mu     sync.Mutex
-	calls  []recorded
-	onFail int
+	mu    sync.Mutex
+	calls []recorded
 }
 
 func (s *stubMetrics) HTTPInc(route string, status int) {

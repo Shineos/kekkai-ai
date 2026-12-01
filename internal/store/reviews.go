@@ -608,14 +608,6 @@ func (s *Store) NextNotificationAt(ctx context.Context) (time.Time, bool, error)
 	return at, true, nil
 }
 
-func notificationIDs(due []Due) []int64 {
-	ids := make([]int64, 0, len(due))
-	for _, d := range due {
-		ids = append(ids, d.ID)
-	}
-	return ids
-}
-
 // NotificationsSent は、通知を送信済みにする。監査イベントを渡すと、同じトランザクションで書く。
 func (s *Store) NotificationsSent(ctx context.Context, due []Due, at time.Time, ev *AuditEvent) error {
 	if len(due) == 0 {

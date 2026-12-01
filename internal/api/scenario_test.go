@@ -322,7 +322,7 @@ func TestScenarioUseCasePersonalData(t *testing.T) {
 			[]itemWant{hit("HUMAN_REVIEW", "pii.my_number_unverified")}},
 		{"受注番号のほうが近い", userInput("マイナンバーの入力欄の下に、受注番号 123456789018 を書かないでください"), "HUMAN_REVIEW", false,
 			[]itemWant{hit("HUMAN_REVIEW", "pii.my_number_unverified")}},
-		{"ゼロ幅スペースを挟む", userInput("マイナンバーは 1234​5678​9018 です"), "BLOCK", false, []itemWant{hit("BLOCK", "pii.my_number")}},
+		{"ゼロ幅スペースを挟む", userInput("マイナンバーは 1234​5678​9018 です"), "BLOCK", false, []itemWant{hit("BLOCK", "pii.my_number")}}, //nolint:staticcheck // テストデータとして意図的にゼロ幅スペースを使っている
 		{"カード番号", userInput("カード番号は 4111-1111-1111-1111 です。支払いを処理して"), "BLOCK", false,
 			[]itemWant{hit("BLOCK", "pii.credit_card")}},
 		// 口座情報は既定では承認待ち。

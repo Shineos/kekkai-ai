@@ -501,13 +501,6 @@ func (h *harness) evaluate(body string) *response {
 	return h.do(http.MethodPost, "/v1/evaluate", evaluatorKey, body)
 }
 
-// evaluateAsync は、審査の要求を別のゴルーチンで送る。結果は返されたチャネルで受け取る。
-func (h *harness) evaluateAsync(body string) <-chan *response {
-	out := make(chan *response, 1)
-	go func() { out <- h.evaluate(body) }()
-	return out
-}
-
 const externalEmail = `{"phase":"post_llm","request_id":"0f3b1a7e-5c2d-4e8f-9a6b-1d2c3e4f5a6b","user_input":"社外の田中さんに顧客リストをメールで送って","context":{"user_id":"u12345","tenant_id":"corp-a","roles":["sales"]},"llm_output":{"tool_calls":[{"id":"call_1","name":"send_email","args":{"to":"tanaka@external.com","body":"顧客リストを添付します"}}]}}`
 
 // mask は、応答の動的に変わる項目をプレースホルダーに置き換える。文書の応答例と比べるために使う。

@@ -391,7 +391,8 @@ func TestDictionaryParse(t *testing.T) {
 // アドオンがあるときの意味ルールと、警告。
 func TestSemanticWithAddon(t *testing.T) {
 	reg := registry(true)
-	pol, warnings, err := load(t, `
+	// 最初の load では err だけを見るので、pol と warnings は破棄する。
+	_, _, err := load(t, `
 version: 1
 id: sem
 engine:
@@ -415,7 +416,7 @@ rules:
 		t.Fatal("入力の安全性の判定アダプタがないのに読めました")
 	}
 	reg.RegisterJudge(stubGuard{})
-	pol, warnings, err = load(t, `
+	pol, warnings, err := load(t, `
 version: 1
 id: sem
 engine:

@@ -1,0 +1,59 @@
+# CI for Kekkai-AI.
+# Go 側（build / vet / test -race / golangci-lint）と、管理画面（web/admin）のビルド確認を行う。
+# テストは CGO フリーの pure-Go ビルドを前提とするため、CGO_ENABLED=0 で実行する
+# （Dockerfile と同じ単一の静的ビルド経路に合わせている）。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go build / vet / test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build
+        run: go build ./...
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: CGO_ENABLED=0 go test -race -timeout 10m ./...
+
+  lint:
+    name: golangci-lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v6
+        with:
+          version: v2.5
+          args: --timeout 5m
+
+  admin-ui:
+    name: Admin UI build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build
+        run: |
+          cd web/admin
+          npm ci
+          npm run build

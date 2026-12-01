@@ -70,7 +70,6 @@ func TestDetectVectors(t *testing.T) {
 
 		// ゼロ幅文字や全角文字を挟む回避（語がなければ承認待ちになる）。
 		{"1234\u200B5678\u200B9018", "my_number_unverified", true},
-		{"1234​5678​9018", "my_number_unverified", true},
 		{"マイナンバーは 1234\u200B5678\u200B9018 です", "my_number", true},
 		{"４１１１ １１１１ １１１１ １１１１", "credit_card", true},
 

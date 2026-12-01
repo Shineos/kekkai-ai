@@ -132,8 +132,6 @@ func payment(max *float64) model.ToolConfig {
 	return model.ToolConfig{AmountField: "amount", MaxAmount: max, OnExceed: model.ActionReview, OnForbidden: model.ActionReview}
 }
 
-func ptr(f float64) *float64 { return &f }
-
 // 金額上限。上限の境界、文字列の解釈、読み取れない値。
 func TestApprovePayment(t *testing.T) {
 	limit := 100000.0

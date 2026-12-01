@@ -197,7 +197,7 @@ func (n *Notifier) Run(ctx context.Context) {
 			if !sleepContext(ctx, n.debounce) {
 				return
 			}
-			if wait := notBefore.Sub(time.Now()); wait > 0 {
+			if wait := time.Until(notBefore); wait > 0 {
 				if !sleepContext(ctx, wait) {
 					return
 				}
@@ -246,7 +246,7 @@ func (n *Notifier) schedule(ctx context.Context, timer *time.Timer, afterSuccess
 		}
 		return
 	}
-	timer.Reset(next.Sub(time.Now()))
+	timer.Reset(time.Until(next))
 }
 
 func sleepContext(ctx context.Context, d time.Duration) bool {
@@ -655,11 +655,6 @@ func brandMrkdwn(tmpl model.NotifyTemplate) string {
 		return escapeMrkdwn(tmpl.Brand)
 	}
 	return "<" + tmpl.BrandURL + "|" + escapeMrkdwn(tmpl.Brand) + ">"
-}
-
-// brandText は、文面の変数 {brand} に差し込む名前（リンクなしの平文。見出しは plain_text のため）。
-func brandText(tmpl model.NotifyTemplate) string {
-	return tmpl.Brand
 }
 
 // notifyTemplateOf は、ポリシーの文面に、指定のない部分の既定の文面を当てたものを返す。
