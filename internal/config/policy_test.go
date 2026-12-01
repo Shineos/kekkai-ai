@@ -82,9 +82,9 @@ func TestShippedPolicyLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 同梱ポリシーには、脱獄対策の業務ルール（jailbreak_prompt）が有効で含まれるため、
-	// 意味判定の判定アダプタが登録された登録簿で読む（アドオンなしでは起動しない）。
-	reg := registry(true)
+	// 同梱ポリシーは決定的な検査（①構造検査＋②パターン検出）だけで動く構成。判定アダプタを
+	// 登録していない登録簿（アドオンなし）でも、警告なく読めること。
+	reg := registry(false)
 	pol, warnings, err := ParsePolicy(data, reg, func(string) string { return testWebhook })
 	if err != nil {
 		t.Fatal(err)
@@ -104,13 +104,13 @@ func TestShippedPolicyLoads(t *testing.T) {
 	if !pol.Notify.Template.Title.IsZero() || pol.Notify.Template.Brand != "" || pol.Notify.Template.BrandURL != "" {
 		t.Errorf("同梱のポリシーで通知の見出しや提供元を上書きしています: %+v", pol.Notify.Template)
 	}
-	// 脱獄（プロンプトインジェクション）対策の業務ルールが、承認待ち（review）で有効。
-	// 入力の安全性（input_safety）は無効のまま。
-	if !pol.SemanticEnabled() || pol.InputSafety.Enabled {
-		t.Errorf("ポリシーの意味ルールの有効状態が違います: %+v", pol)
+	// 意味判定は既定で無効（脱獄対策の業務ルール jailbreak_prompt の例はコメントで同梱）。
+	// 入力の安全性（input_safety）も無効のまま。辞書ルールも既定では定義しない。
+	if pol.SemanticEnabled() || pol.InputSafety.Enabled {
+		t.Errorf("同梱ポリシーで意味判定が有効になっています: %+v", pol)
 	}
-	if len(pol.CustomRules) != 1 || pol.CustomRules[0].ID != "jailbreak_prompt" || pol.CustomRules[0].Action != model.ActionReview {
-		t.Errorf("脱獄対策の業務ルールが違います: %+v", pol.CustomRules)
+	if len(pol.CustomRules) != 0 {
+		t.Errorf("同梱ポリシーに有効な意味ルールがあります: %+v", pol.CustomRules)
 	}
 	if pol.Tools["send_email"].AllowedDomains[0] != "example.co.jp" {
 		t.Errorf("ポリシーの内容が違います: %+v", pol)

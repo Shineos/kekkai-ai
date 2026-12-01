@@ -101,12 +101,12 @@ General-purpose guardrails mostly judge harmful text. Kekkai-AI focuses on one t
 
 ## Quick start
 
-A default policy for Japanese business use is bundled, so you can start without writing a policy. The bundled policy includes a jailbreak (prompt-injection) business rule (`jailbreak_prompt`), so the semantic addon's inference server starts in the default configuration (first launch downloads the Qwen3Guard-Gen-4B model, ~2.7 GB).
+A default policy for Japanese business use is bundled, so you can start without writing a policy. The bundled policy uses only deterministic checks — structural tool-call inspection and Japanese PII detection — no model, no GPU, no downloads. Semantic judgment (including a bundled jailbreak-defense example rule) is optional: add `--profile semantic` to also start the judgment server (first launch downloads the Qwen3Guard-Gen-4B model, ~2.7 GB).
 
 ### 1. Start it
 
 ```bash
-git clone <repository URL>
+git clone https://github.com/Shineos/kekkai-ai
 cd kekkai-ai
 
 # Generate API keys (evaluator + approver; keep them in env vars, not in files)
@@ -121,7 +121,7 @@ curl -s http://localhost:8080/readyz
 
 If startup fails, `docker compose up -d --wait` exits with an error. Check `docker compose logs kekkai` for the cause (missing API keys, policy errors, etc.).
 
-The judgment model (~2.7 GB) is downloaded only on the first launch. For closed networks, see [Offline installation](docs/deployment.md).
+The judgment model (~2.7 GB) is downloaded only when you enable the semantic addon. For closed networks, see [Offline installation](docs/deployment.md).
 
 ### 2. Try it (curl)
 
@@ -414,9 +414,10 @@ Keys are held only for the lifetime of the browser tab. The UI is served on the 
 
 ### Semantic judgment addon (optional)
 
-Criteria that are hard to express in code can be judged by a local LLM through the semantic-judgment addon. Business-rule judgment — including the bundled jailbreak-defense rule — is part of the default configuration. No external LLMs are used; inference runs on a server inside your environment.
+Criteria that are hard to express in code can be judged by a local LLM through the semantic-judgment addon. It is optional — the default configuration runs only the deterministic checks. No external LLMs are used; inference runs on a server inside your environment.
 
-1. **The inference server starts automatically.** It's included in `docker compose up -d`. The first launch downloads the judgment model (~2.7 GB). To also use input-safety judgment (`input_safety`), add `--profile semantic-guard`.
+1. **Start the addon.** Run `docker compose --profile semantic up -d --wait`. The first launch downloads the judgment model (~2.7 GB). Business-rule judgment (`custom_rules`) and input-safety judgment (`input_safety`) share the same `semantic` profile and the same model — one flag starts everything.
+2. **Enable semantic rules in the policy.** Under `rules.semantic`, uncomment the bundled `jailbreak_prompt` example or write your own rules in Japanese.
 2. **Write semantic rules in the policy.** Under `rules.semantic`, in Japanese (the bundled `jailbreak_prompt` rule is defined this way).
 
 ```yaml

@@ -14,7 +14,7 @@ go test ./internal/engine -run TestX   # single test in one package
 go build ./cmd/kekkai                  # build the binary
 CGO_ENABLED=0 go build -o kekkai ./cmd/kekkai   # static build (what the Dockerfile does)
 
-docker compose up -d --wait            # full stack; first run downloads the ~2.7GB judgment model
+docker compose up -d --wait            # core only (fast, no model download); add --profile semantic for the judgment addon (~2.7GB first-run download)
 docker compose logs kekkai             # server logs (JSON, Japanese messages)
 ```
 

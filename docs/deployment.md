@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | `kekkai` | Kekkai-AI 本体（Go）。判定、承認レコード、監査ログ | `8080` |
 
-文章の意味を判定する意味判定アドオン（業務ルールの判定。同梱ポリシーの脱獄対策ルール `jailbreak_prompt` が使う）は既定の構成に含まれます（初回起動時に判定モデル 約1.1 GB を取得します）。入力の安全性の判定は `docker compose --profile semantic-guard up -d` で追加します。アドオンの構成は「11. 意味判定アドオン」のとおりです。
+文章の意味を判定する意味判定アドオンは既定の構成には含まれません。`docker compose --profile semantic up -d --wait` で追加すると、判定モデル（約2.7 GB）の初回ダウンロードのうえ、業務ルールの判定と入力の安全性の判定の両方が使えるようになります。アドオンの構成は「11. 意味判定アドオン」のとおりです。
 
 ## 2. 必要環境
 
@@ -27,7 +27,7 @@
 ## 3. オンライン環境で導入する
 
 ```bash
-git clone <リポジトリURL>
+git clone https://github.com/Shineos/kekkai-ai
 cd kekkai-ai
 
 export KEKKAI_API_KEY=$(openssl rand -hex 32)          # 審査用キー
@@ -303,19 +303,19 @@ Apple M1（8コア、8 GB）で llama.cpp を Metal で起動し、k6 で負荷�
 
 文章の意味をローカルLLMに判定させる機能です。外部のLLMは使わず、自社環境の中の推論サーバーで判定します。
 
-業務ルールの判定（`rules.semantic.custom_rules`）は、**同梱ポリシーの脱獄対策ルール（`jailbreak_prompt`）が使うため、既定の構成に含まれます**（`model-init` と `llm` が自動で起動します）。アドオンなしで運用するときは、ポリシーの `jailbreak_prompt` を無効に（`action: allow` にするか削除）したうえで、`docker-compose.yml` の `model-init` と `llm` をプロファイルに戻してください（ファイルのコメントに手順があります）。
+業務ルールの判定（`rules.semantic.custom_rules`）と入力の安全性の判定（`rules.semantic.input_safety`）は、**アドオン（プロファイル `semantic`）を起動したときに使えます**（`model-init`、`llm`、`llm-guard` はプロファイル `semantic` のときだけ起動します。ファイルのコメントに手順があります）。
 
-入力の安全性の判定（`rules.semantic.input_safety`）は、プロファイル `semantic-guard` で追加します。
+入力の安全性の判定（`rules.semantic.input_safety`）は、同じ `semantic` プロファイルで動きます（ポリシーの `input_safety.enabled: true` をコメントから外すだけです）。
 
 ### 構成
 
-次のコンテナが起動します（`model-init` と `llm` は既定、`llm-guard` はプロファイル `semantic-guard` のとき）。
+次のコンテナが起動します（すべてプロファイル `semantic` のとき。コアのみの `docker compose up -d` では起動しません）。
 
 | コンテナ | 役割 | ホストへの公開 |
 | --- | --- | --- |
 | `model-init` | 初回起動時に判定モデルをダウンロードし、SHA-256を検証する。推論サーバーと本体で共有するAPIキーも生成する。モデルがすでにある場合は検証だけを行う（一致しなければ削除してダウンロードし直す）。終わったら停止する | なし |
 | `llm` | llama.cppサーバー。業務ルールの意味判定のための推論を実行する | なし |
-| `llm-guard` | llama.cppサーバー。入力の安全性の判定のための推論を実行する（プロファイル `semantic-guard` のときだけ） | なし |
+| `llm-guard` | llama.cppサーバー。入力の安全性の判定のための推論を実行する | なし |
 
 推論サーバーは内部ネットワークだけに接続し、外部への通信はできません。
 
@@ -334,21 +334,21 @@ flowchart LR
 | --- | --- | --- |
 | CPU | 4 vCPU 以上 | 8 vCPU 以上を推奨 |
 | メモリ | 4 GB 以上 | 8 GB 以上を推奨 |
-| ディスク | 4 GB 以上 | 推論サーバーのイメージ（約1.2 GB）、モデル（業務ルールの判定で約1.1 GB、入力の安全性の判定で別に必要） |
+| ディスク | 4 GB 以上 | 推論サーバーのイメージ（約1.2 GB）、判定モデル（約2.7 GB。業務ルールの判定と入力の安全性の判定で同じファイルを共用するため、追加のダウンロードはありません） |
 | GPU | 不要 | NVIDIA GPU（Linux）を使うと意味判定が高速になる |
 
 macOSのDockerコンテナからはGPU（Metal）を利用できず、推論はCPUだけで行われます。macOSでの起動は開発・検証用と考えてください。
 
 ### 使い方
 
-業務ルールの判定は既定で動きます（同梱ポリシーの `jailbreak_prompt`）。ルールを追加するときは、`rules.semantic.custom_rules` に書いて、Kekkai-AI を再起動します。書き方は [ポリシー設定](policy-configuration.md) の「rules.semantic」を参照してください。
+業務ルールの判定は、ポリシーの `rules.semantic.custom_rules` にルールを書いて使います（同梱ポリシーの `jailbreak_prompt` の例をコメントから外す形でも可）。ルールを変えたら Kekkai-AI を再起動します。書き方は [ポリシー設定](policy-configuration.md) の「rules.semantic」を参照してください。
 
 ポリシーが意味ルールを有効にしているのに推論サーバーに接続できないときは、Kekkai-AI は起動しません（ログに直し方を出します）。
 
-入力の安全性の判定（`input_safety`）も使うときは、次の手順で `llm-guard` を追加します。
+入力の安全性の判定（`input_safety`）も使うときは、ポリシーの `input_safety` を有効にしてください。判定モデルは業務ルールの判定と同じファイルを共用します（既定）。別のモデルに差し替えるときは、次の手順で行います。
 
 1. **判定モデルを用意する。** 「モデルファイル」の手順でGGUFファイルを用意し、SHA-256を記録します。
-2. **アドオンを起動する。** `KEKKAI_GUARD_MODEL_URL` と `KEKKAI_GUARD_MODEL_SHA256` を設定して、`docker compose --profile semantic-guard up -d` を実行します。
+2. **アドオンを起動する。** `KEKKAI_GUARD_MODEL_URL` と `KEKKAI_GUARD_MODEL_SHA256` を設定して、`docker compose --profile semantic up -d` を実行します。
 
 ### 環境変数（アドオンの分）
 
@@ -392,14 +392,14 @@ macOSのDockerコンテナからはGPU（Metal）を利用できず、推論はC
 1. **イメージを取り出す。** `docker compose build` を実行してから、`kekkai-ai:local` と推論サーバーのイメージを第4節と同じ手順で `docker save` と `docker load` で運びます。推論サーバーのイメージは、`docker-compose.yml` にダイジェスト付きで記載された `ghcr.io/ggml-org/llama.cpp` です。
 2. **モデルを取得する。** 判定モデルのGGUFファイルを取得し、`shasum -a 256` でSHA-256を確認して記録します。取得元とSHA-256は「モデルファイル」を参照してください。
 3. **モデルを配置する。** モデルファイルをリポジトリの `models/` ディレクトリに置きます。
-4. **起動する。** `KEKKAI_GUARD_MODEL_SHA256` に入力の安全性の判定モデルのSHA-256を設定して、`docker compose up -d`（`input_safety` を使う場合は `--profile semantic-guard`）を実行します。`models/` にモデルがすでにある場合、`model-init` はダウンロードを行わず、SHA-256の検証だけを行います。SHA-256が一致しないファイルは削除してダウンロードし直すため、閉域網では `KEKKAI_MODEL_SHA256`（入力の安全性の判定モデルも使うなら `KEKKAI_GUARD_MODEL_SHA256` も）を、置いたファイルの値と一致させてください。
+4. **起動する。** `KEKKAI_GUARD_MODEL_SHA256` に入力の安全性の判定モデルのSHA-256を設定して、`docker compose --profile semantic up -d` を実行します。`models/` にモデルがすでにある場合、`model-init` はダウンロードを行わず、SHA-256の検証だけを行います。SHA-256が一致しないファイルは削除してダウンロードし直すため、閉域網では `KEKKAI_MODEL_SHA256`（入力の安全性の判定モデルも使うなら `KEKKAI_GUARD_MODEL_SHA256` も）を、置いたファイルの値と一致させてください。
 
 ### モデルファイル
 
 | 用途 | モデル | ファイル名 | サイズ |
 | --- | --- | --- | --- |
 | 業務ルールの判定＋脱獄対策（既定） | Qwen3Guard-Gen-4B（Q4_K_M） | `Qwen3Guard-Gen-4B.Q4_K_M.gguf` | 約2.7 GB |
-| 入力の安全性の判定（プロファイル `semantic-guard`） | 同じ Qwen3Guard-Gen-4B を共用 | 同じファイル | 追加ダウンロードなし |
+| 入力の安全性の判定（プロファイル `semantic`） | 同じ Qwen3Guard-Gen-4B を共用 | 同じファイル | 追加ダウンロードなし |
 | 別のモデルに変えるとき | `KEKKAI_MODEL_URL` と `KEKKAI_MODEL_SHA256` で差し替え | `KEKKAI_MODEL_FILE` | ― |
 
 ### 判定モデルの選び方
@@ -482,7 +482,7 @@ Qwen3-4B はメモリを約 4〜5 GB 使います。Apple M1（8 GB）で計測�
 
 業務ルールの判定モデルは、Hugging Face の `mradermacher/Qwen3Guard-Gen-4B-GGUF` が配布する Q4_K_M ファイルを使います。取得元とSHA-256の既定値は `docker-compose.yml` に記載されています。
 
-入力の安全性の判定（プロファイル `semantic-guard`）は、業務ルールの判定と同じ Qwen3Guard-Gen-4B を使います（compose の既定値に設定済み。同じファイルのためダウンロードは 1 回）。0.6B のモデルは「判断できない」の乱用と誤検出が多いため使いません（`docs/benchmarks.md` の入力の安全性の節）。別のモデルに変えるときは `KEKKAI_GUARD_MODEL_URL` と `KEKKAI_GUARD_MODEL_SHA256` を指定し、ファイル名を変えたときは `KEKKAI_GUARD_MODEL_FILE` に指定します。
+入力の安全性の判定（プロファイル `semantic`）は、業務ルールの判定と同じ Qwen3Guard-Gen-4B を使います（compose の既定値に設定済み。同じファイルのためダウンロードは 1 回）。0.6B のモデルは「判断できない」の乱用と誤検出が多いため使いません（`docs/benchmarks.md` の入力の安全性の節）。別のモデルに変えるときは `KEKKAI_GUARD_MODEL_URL` と `KEKKAI_GUARD_MODEL_SHA256` を指定し、ファイル名を変えたときは `KEKKAI_GUARD_MODEL_FILE` に指定します。
 
 取得元とSHA-256は、環境変数 `KEKKAI_MODEL_URL`、`KEKKAI_MODEL_SHA256`、`KEKKAI_GUARD_MODEL_URL`、`KEKKAI_GUARD_MODEL_SHA256` で上書きできます。オフライン導入では、`models/` に置いたファイルと同じものを指定してください。
 

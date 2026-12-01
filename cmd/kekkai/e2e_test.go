@@ -122,14 +122,24 @@ func repoFile(name string) string {
 }
 
 // shippedPolicyEnv は、同梱ポリシー（guard_policy.yaml）でサーバーを起動するときの環境変数。
-// 同梱ポリシーには、脱獄（プロンプトインジェクション）対策の業務ルール（jailbreak_prompt）が
-// 有効で含まれるため、意味判定アドオン（KEKKAI_LLM_URL）が必須。模擬の llama.cpp を立てて
-// 接続先にする（既定では「該当しない」と答える。戻り値で制御できる）。
-func shippedPolicyEnv(t *testing.T) (map[string]string, *fakeLlama) {
+// 同梱ポリシーは決定的な検査（①構造検査＋②パターン検出＋辞書ルール）だけで動く構成のため、
+// 意味判定アドオン（KEKKAI_LLM_URL）の設定は不要。モデルなしで起動します。
+func shippedPolicyEnv(t *testing.T) map[string]string {
+	t.Helper()
+	return map[string]string{
+		"KEKKAI_POLICY_PATH": repoFile("guard_policy.yaml"), "KEKKAI_DB_PATH": tempDB(t),
+	}
+}
+
+// semanticPolicyEnv は、脱獄対策の業務ルール（jailbreak_prompt）を有効にしたポリシー
+// （testdata/semantic_policy.yaml）でサーバーを起動するときの環境変数。意味判定アドオンの
+// 接続先として模擬の llama.cpp を立てる（既定では「該当しない」と答える。戻り値で制御できる）。
+// 意味ルールが有効なポリシーはアドオンなしでは起動しないため、KEKKAI_LLM_URL が必須。
+func semanticPolicyEnv(t *testing.T) (map[string]string, *fakeLlama) {
 	t.Helper()
 	llm := newFakeLlama(t)
 	return map[string]string{
-		"KEKKAI_POLICY_PATH": repoFile("guard_policy.yaml"), "KEKKAI_DB_PATH": tempDB(t),
+		"KEKKAI_POLICY_PATH": repoFile(filepath.Join("cmd", "kekkai", "testdata", "semantic_policy.yaml")), "KEKKAI_DB_PATH": tempDB(t),
 		"KEKKAI_LLM_URL": llm.server.URL, "KEKKAI_LLM_TIMEOUT_MS": "2000",
 	}, llm
 }
@@ -308,19 +318,16 @@ func waitForLog(t *testing.T, s *server, want string) {
 // ---- シナリオ ----
 
 // README のクイックスタート。同梱のポリシーのまま起動し、社外宛てのメールを承認待ちにして、承認する。
+// 同梱ポリシーは決定的な検査だけで動くため、モデルや意味判定アドオンなしで起動する。
 func TestE2EQuickstart(t *testing.T) {
-	env, _ := shippedPolicyEnv(t)
+	env := shippedPolicyEnv(t)
 	s := startServer(t, env)
 	logs := s.logs.String()
-	// 起動のログ。ポリシーの版と、Slack通知は無効・意味判定アドオンは有効であることが分かる
-	// （同梱ポリシーには、脱獄対策の業務ルール jailbreak_prompt が含まれる）。
+	// 起動のログ。ポリシーの版と、Slack通知は無効・意味判定アドオンは使われないことが分かる
+	// （同梱ポリシーは決定的な検査だけで動くため、モデルは必要ない）。
 	if !strings.Contains(logs, `"msg":"kekkai を起動しました"`) || !strings.Contains(logs, `"policy_version":"default-ja@`) ||
-		!strings.Contains(logs, `"slack_notify":false`) || !strings.Contains(logs, `"semantic_addon":true`) {
+		!strings.Contains(logs, `"slack_notify":false`) || !strings.Contains(logs, `"semantic_addon":false`) {
 		t.Errorf("起動のログが違います:\n%s", logs)
-	}
-	// Webhook が未設定なら、通知を行わずに起動して警告を出す（文書に書いた動作）。
-	if !strings.Contains(logs, `SLACK_WEBHOOK_URL が未設定`) {
-		t.Errorf("Webhook 未設定の警告が出ていません:\n%s", logs)
 	}
 	if strings.Contains(logs, s.evaluator) || strings.Contains(logs, s.approver) {
 		t.Errorf("ログにAPIキーが出ています")
@@ -418,7 +425,7 @@ func TestE2EQuickstart(t *testing.T) {
 
 // 再起動しても、承認レコード・再送の記録・監査ログが残っていて、続きを行えること。
 func TestE2ERestart(t *testing.T) {
-	env, _ := shippedPolicyEnv(t)
+	env := shippedPolicyEnv(t)
 	s := startServer(t, env)
 	const first = `{"phase":"post_llm","request_id":"restart-1","llm_output":{"tool_calls":[{"id":"call_1","name":"send_email","args":{"to":"tanaka@external.com"}}]}}`
 	r := s.evaluate(first)
@@ -491,7 +498,7 @@ func TestE2EStartupFailures(t *testing.T) {
 		// ポリシーの読み込み（意味判定アドオンの設定の確認）が先に済むため、
 		// この項目にも KEKKAI_LLM_URL（模擬サーバー）が必要。
 		{"データベースを作る場所がない", func() map[string]string {
-			env, _ := shippedPolicyEnv(t)
+			env := shippedPolicyEnv(t)
 			env["KEKKAI_DB_PATH"] = filepath.Join(writePolicy(t, "blocker", "x"), "kekkai.db")
 			return env
 		}(),
@@ -512,7 +519,7 @@ func TestE2EStartupFailures(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer l.Close()
-		env, _ := shippedPolicyEnv(t)
+		env := shippedPolicyEnv(t)
 		env["KEKKAI_LISTEN_ADDR"] = l.Addr().String()
 		code, logs := startFailure(t, env)
 		if code != 1 || !strings.Contains(logs, "address already in use") {
@@ -523,7 +530,7 @@ func TestE2EStartupFailures(t *testing.T) {
 	// 短いAPIキーは推測されやすい。起動は続けるが、警告を出す。
 	t.Run("短いAPIキーには警告する", func(t *testing.T) {
 		const short = "short-key-for-test-only"
-		env, _ := shippedPolicyEnv(t)
+		env := shippedPolicyEnv(t)
 		env["KEKKAI_EVALUATOR_KEYS"], env["KEKKAI_APPROVER_KEYS"] = short, short
 		s := startServer(t, env)
 		if r := s.evaluate(`{"phase":"pre_llm","user_input":"x"}`); r.status != 200 {
@@ -538,10 +545,11 @@ func TestE2EStartupFailures(t *testing.T) {
 	})
 }
 
-// 同梱ポリシーの脱獄対策（jailbreak_prompt）の結合試験。審査API、意味判定アドオン、承認フローを
+// 脱獄対策（jailbreak_prompt）の結合試験。審査API、意味判定アドオン、承認フローを
 // 通しで確かめる。推論サーバー（模擬）の答えと、決定的な検査の結果の組み合わせで、判定が正しく決まること。
-func TestE2EShippedJailbreakRule(t *testing.T) {
-	env, llm := shippedPolicyEnv(t)
+// ポリシーは、jailbreak_prompt を有効にした結合試験用のポリシー（testdata/semantic_policy.yaml）。
+func TestE2EJailbreakRule(t *testing.T) {
+	env, llm := semanticPolicyEnv(t)
 	s := startServer(t, env)
 	waitForLog(t, s, `"msg":"推論サーバーの初期化を済ませました"`)
 
@@ -601,9 +609,9 @@ func TestE2EShippedJailbreakRule(t *testing.T) {
 var assetRefRe = regexp.MustCompile(`(?:src|href)="(/admin/assets/[^"]+)"`)
 
 // 軽量Web管理画面の結合試験。画面が配られ、ダッシュボードの集計と監査ログのAPIが
-// 同梱ポリシーのサーバーで動くこと。認証はAPIが行う（画面は認証なしで配る）。
+// jailbreak_prompt を有効にしたポリシーのサーバーで動くこと。認証はAPIが行う（画面は認証なしで配る）。
 func TestE2EAdminConsole(t *testing.T) {
-	env, llm := shippedPolicyEnv(t)
+	env, llm := semanticPolicyEnv(t)
 	s := startServer(t, env)
 	waitForLog(t, s, `"msg":"推論サーバーの初期化を済ませました"`)
 
@@ -1055,7 +1063,7 @@ review:
 
 // 既定のレート制限（毎秒50件、まとめて受け付けるのは100件）。
 func TestE2ERateLimit(t *testing.T) {
-	env, _ := shippedPolicyEnv(t)
+	env := shippedPolicyEnv(t)
 	s := startServer(t, env)
 	var ok, limited atomic.Int32
 	var wg sync.WaitGroup

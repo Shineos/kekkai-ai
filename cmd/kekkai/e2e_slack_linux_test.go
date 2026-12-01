@@ -27,7 +27,7 @@ func TestE2ESlackNotifyViaProxy(t *testing.T) {
 	t.Setenv("SSL_CERT_FILE", slack.CAFile())
 	const webhookPath = "/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX"
 	db := tempDB(t)
-	env, _ := shippedPolicyEnv(t) // 同梱ポリシーには脱獄対策の業務ルールがあるため、意味判定アドオンの設定が必要
+	env := shippedPolicyEnv(t) // 同梱ポリシーは決定的な検査だけで動くため、意味判定アドオンの設定は不要
 	env["KEKKAI_DB_PATH"] = db
 	env["SLACK_WEBHOOK_URL"] = "https://" + testutil.SlackHost + webhookPath
 	env["KEKKAI_SLACK_PROXY_URL"] = slack.ProxyURL()

@@ -13,7 +13,7 @@ import (
 func TestE2ESlackProxyStartup(t *testing.T) {
 	// 認証情報つきのプロキシのURL。ポートは接続が拒まれるもの。認証情報は固定のダミーで、どこにも使えない値。
 	const proxyURL = "http://proxy-user:proxy-secret@127.0.0.1:1"
-	env, _ := shippedPolicyEnv(t) // 同梱ポリシーには脱獄対策の業務ルールがあるため、意味判定アドオンの設定が必要
+	env := shippedPolicyEnv(t) // 同梱ポリシーは決定的な検査だけで動くため、意味判定アドオンの設定は不要
 	env["SLACK_WEBHOOK_URL"] = "https://hooks.slack.com/services/" + "T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX"
 	env["KEKKAI_SLACK_PROXY_URL"] = proxyURL
 	s := startServer(t, env)

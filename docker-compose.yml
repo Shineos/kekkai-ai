@@ -1,8 +1,8 @@
 # Kekkai-AI の構成。
 #
-#   docker compose up -d                           本体と、業務ルールの判定（脱獄対策を含む）の推論サーバーを起動する
-#                                                  （同梱ポリシーに jailbreak_prompt ルールがあるため、判定モデル 約1.1 GB を初回に取得します）
-#   docker compose --profile semantic-guard up -d  入力の安全性の判定も追加する（判定モデルの指定が必須）
+#   docker compose up -d --wait                       コア（構造検査・パターン検出・辞書ルール）だけを起動する。モデルのダウンロードは不要
+#   docker compose --profile semantic up --wait    意味判定アドオン（業務ルールの意味判定＋入力の安全性の判定）も追加する
+#                                                     （初回に判定モデル Qwen3Guard-Gen-4B 約2.7 GB を取得します）
 #
 # 必要な変数は .env ファイルか環境変数で渡す。秘密情報はこのファイルに書かない。
 #   KEKKAI_API_KEY       審査用APIキー（必須。未設定だとコンテナは起動してすぐ停止します）
@@ -21,7 +21,7 @@ x-llama-image: &llama-image ghcr.io/ggml-org/llama.cpp:server@sha256:b0cd5490eef
 # 「判定モデルの選び方」と「Apple Silicon での高速化」参照）。既定値は mradermacher が公開する GGUF と、
 # そのファイルの SHA-256。
 #
-# 入力の安全性の判定（プロファイル semantic-guard）にも同じ Qwen3Guard-Gen-4B を使う
+# 入力の安全性の判定（semantic プロファイル）にも同じ Qwen3Guard-Gen-4B を使う
 # （0.6B は「判断できない」の乱用と誤検出が多く不採用。docs/benchmarks.md の入力の安全性の節を参照）。
 # 同じファイルを使うため、model-init のダウンロードは 1 回だけ行われる。
 x-models: &models
@@ -143,13 +143,12 @@ services:
 
   # 初回起動時に判定モデルをダウンロードし、SHA-256 を検証して、共有のボリュームに置く。終わったら停止する。
   # 推論サーバーと本体で共有するAPIキーも、ここで生成する。
-  # 同梱ポリシー（guard_policy.yaml）には脱獄対策の業務ルール（jailbreak_prompt）が含まれるため、
-  # この初期化と llm は既定で起動します。アドオンなしで運用する場合は、ポリシーの
-  # jailbreak_prompt を無効に（action: allow）したうえで、--profile を使わず compose up し、
-  # この2つのサービスを profiles で戻してください。
+  # 意味判定アドオンを使うときだけ起動する（--profile semantic）。
   model-init:
     image: *llama-image
     restart: "no"
+    profiles:
+      - semantic
     user: "0:0"
     entrypoint: ["/bin/sh", "/init/model-init.sh"]
     environment:
@@ -162,9 +161,11 @@ services:
       - egress
 
   # 業務ルールの意味判定（rules.semantic.custom_rules）用の llama.cpp サーバー。
-  # 同梱ポリシーの脱獄対策ルール（jailbreak_prompt）が使うため、既定で起動します。
+  # 意味判定アドオンを使うときだけ起動する（--profile semantic）。
   llm:
     <<: *llama
+    profiles:
+      - semantic
     depends_on:
       model-init:
         condition: service_completed_successfully
@@ -182,11 +183,11 @@ services:
       KEKKAI_LLM_SLOTS: ${KEKKAI_LLM_SLOTS:-1}
       KEKKAI_LLM_CTX_SIZE: ${KEKKAI_LLM_CTX_SIZE:-2048}
 
-  # 入力の安全性の判定（rules.semantic.input_safety）用の llama.cpp サーバー。
+  # 入力の安全性の判定（rules.semantic.input_safety)用の llama.cpp サーバー。
   llm-guard:
     <<: *llama
     profiles:
-      - semantic-guard
+      - semantic
     depends_on:
       model-init:
         condition: service_completed_successfully
@@ -199,7 +200,7 @@ services:
         --host 0.0.0.0 --port 8080 --parallel 1 --ctx-size "$${KEKKAI_GUARD_LLM_CTX_SIZE}"
         --api-key "$$(cat /run/kekkai/llm_api_key)" --metrics
     environment:
-      KEKKAI_GUARD_MODEL_FILE: ${KEKKAI_GUARD_MODEL_FILE:-qwen3guard-gen-0.6b.gguf}
+      KEKKAI_GUARD_MODEL_FILE: ${KEKKAI_GUARD_MODEL_FILE:-Qwen3Guard-Gen-4B.Q4_K_M.gguf}
       KEKKAI_GUARD_LLM_CTX_SIZE: ${KEKKAI_GUARD_LLM_CTX_SIZE:-8192}
 
 volumes:
