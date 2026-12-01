@@ -446,8 +446,11 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- httpSrv.ListenAndServe() }()
+	// semantic_addon は「URLが設定されているか」ではなく「ポリシーが実際に意味判定アドオンを使うか」を
+	// 表す。URLだけ設定して意味判定ルールを有効にしていない場合（コアのみ構成でllmサービスが
+	// 停止しているときなど）、意味判定は一切行われないので false を出す。
 	log.Info("kekkai を起動しました",
-		"addr", cfg.ListenAddr, "policy_version", pol.Version(), "semantic_addon", cfg.SemanticEnabled() || cfg.GuardEnabled(),
+		"addr", cfg.ListenAddr, "policy_version", pol.Version(), "semantic_addon", len(pingers) > 0,
 		"slack_notify", pol.Notify.Provider == "slack", "slack_proxy", httpx.ProxyAddress(proxy), "slack_buttons", buttons,
 		"approver_keys", len(cfg.ApproverKeys) > 0, "pid", os.Getpid())
 

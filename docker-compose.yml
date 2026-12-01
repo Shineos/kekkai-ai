@@ -90,6 +90,7 @@ services:
       KEKKAI_SLACK_SIGNING_KEY: ${KEKKAI_SLACK_SIGNING_KEY:-}
       KEKKAI_SLACK_APPROVER_IDS: ${KEKKAI_SLACK_APPROVER_IDS:-}
       # 意味判定アドオンの接続先。アドオンを使わないポリシーでは接続しない。
+      # URLを設定しても推論サーバーへの通信は発生せず、ポリシーで意味判定ルールを有効にしたときだけ通信する。
       KEKKAI_LLM_URL: http://llm:8080
       KEKKAI_GUARD_LLM_URL: http://llm-guard:8080
       # 推論サーバーのAPIキーは、model-init が共有ボリュームに生成したファイルから読む。
