@@ -39,7 +39,7 @@ type Options struct {
 	Approver  *httpx.KeySet
 	// RateLimitRPS は、APIキーごとの毎秒のリクエスト数の上限。
 	RateLimitRPS float64
-	// EvaluateTimeout は、審査のハンドラーの期限（意味判定のタイムアウト + 1秒）。
+	// EvaluateTimeout は、審査のハンドラーの期限（意味判定のタイムアウト + 保存の余裕5秒）。
 	EvaluateTimeout time.Duration
 	// Pingers は、準備が整ったかを確認する追加の確認（意味判定アドオンのヘルスチェック）。
 	Pingers []func(context.Context) error

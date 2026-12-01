@@ -402,7 +402,11 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 		Approver:        httpx.NewKeySet(cfg.ApproverKeys),
 		ApproverLabels:  approverLabels,
 		RateLimitRPS:    cfg.RateLimitRPS,
-		EvaluateTimeout: cfg.LLMTimeout + time.Second,
+		// 審査ハンドラーの期限。意味判定のタイムアウトに、判定後の保存（承認レコードと監査イベントの
+		// トランザクション）の分を上乗せする。保存の余裕は1秒では足りなかった（200件同時の書き込みが
+		// 遅いCIランナーで期限切れになり、判定済みの HUMAN_REVIEW が 500 になった。2026-12-02）。
+		// 応答の書き出し上限（WriteTimeout）は、この期限より大きく取る。
+		EvaluateTimeout: cfg.LLMTimeout + 5*time.Second,
 		Pingers:         pingers,
 		WakeNotifier:    notifier.Wake, // 承認待ちができたら、定期の確認を待たずに通知を送る
 		// Slackの承認ボタン。押下の結果の書き戻し（response_url）は、通知と同じプロキシ設定で送る。
@@ -415,7 +419,12 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      15 * time.Second,
+		// WriteTimeout は審査ハンドラーの最悪完了時刻（EvaluateTimeout = 意味判定のタイムアウト + 1秒）
+		// を超えていなければならない。意味判定のタイムアウト待ち（既定15秒）でフォールバック応答を
+		// 書くとき、WriteTimeout 15秒が同時刻に接続を切るため、安全側の HUMAN_REVIEW が呼び出し元に
+		// 届かない（2026-12-02 の負荷試験で実機確認。docs/internal/plans/2026-12-02-server-verification.md）。
+		// 余裕をもって LLM タイムアウト + 6 秒とする。
+		WriteTimeout: cfg.LLMTimeout + 6*time.Second,
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 16,
 		ErrorLog:          discardLogger,
