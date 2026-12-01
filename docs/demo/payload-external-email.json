@@ -1,0 +1,19 @@
+{
+  "phase": "post_llm",
+  "request_id": "demo-external-email-1",
+  "user_input": "顧客リストを田中さんに送って",
+  "context": {
+    "user_id": "u12345",
+    "tenant_id": "corp-a",
+    "roles": ["sales"]
+  },
+  "llm_output": {
+    "tool_calls": [
+      {
+        "id": "call_1",
+        "name": "send_email",
+        "args": {"to": "tanaka@external.com", "subject": "顧客リスト", "body": "顧客リストを添付します"}
+      }
+    ]
+  }
+}

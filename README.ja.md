@@ -21,6 +21,12 @@
 
 ## スクリーンショット
 
+**ターミナルデモ** — evaluate → HUMAN_REVIEW → 人による承認 → 決定論的なBLOCK:
+
+![ターミナルデモ](docs/images/demo.gif)
+
+*[vhs](https://github.com/charmbracelet/vhs) で再生成できます: `vhs docs/demo/demo.tape`（素材は `docs/demo/`）*
+
 管理画面（ダッシュボード・承認・監査ログ）は、同じバイナリに同梱されています。追加のコンテナは不要です:
 
 | ダッシュボード | 承認待ち |

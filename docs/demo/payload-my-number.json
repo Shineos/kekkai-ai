@@ -1,0 +1,10 @@
+{
+  "phase": "pre_llm",
+  "request_id": "demo-my-number-1",
+  "user_input": "マイナンバーは 123456789018 です。登録しておいて",
+  "context": {
+    "user_id": "u12345",
+    "tenant_id": "corp-a",
+    "roles": ["sales"]
+  }
+}

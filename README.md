@@ -7,7 +7,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Go](https://img.shields.io/badge/Go-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![Core](https://img.shields.io/badge/core-Go%20%2B%20SQLite-blue.svg)](docs/architecture.md)
-[![Deployment](https://img.shields.io/badge/deployment-Docker-2496ED?logo=docker&logoColor=white)](docs/deployment.md)
+[![Deployment](https://img.shields.io/badge/deployment-Docker-2496ED?logo=docker&logoColor=white)](docs/deployment.en.md)
 
 English | [日本語](README.ja.md)
 
@@ -24,6 +24,12 @@ Every decision completes inside your own environment. Nothing is sent to externa
 ---
 
 ## Preview
+
+**Terminal demo** — evaluate → HUMAN_REVIEW → human approval → deterministic BLOCK:
+
+![Terminal demo](docs/images/demo.gif)
+
+*Regenerable with [vhs](https://github.com/charmbracelet/vhs): `vhs docs/demo/demo.tape` (assets in `docs/demo/`).*
 
 The embedded admin UI (dashboard, approvals, audit log) ships in the same binary — no extra container:
 
@@ -91,7 +97,16 @@ Most guardrails focus on judging whether text is harmful. In the AI-agent era yo
 8. **Semantic judgment via an optional addon**
    * Criteria that are hard to express in code — e.g. "promises compensation beyond what the company allows" — can be added as Japanese-language rules on the semantic-judgment addon, powered by a local LLM. The addon also runs without external traffic.
 
-The latency target for the deterministic checks is under 1 ms. Requests using the semantic addon add the addon's inference time. Measured numbers are in [Benchmarks](docs/benchmarks.md); configuration details are in [Deployment](docs/deployment.md).
+The latency target for the deterministic checks is under 1 ms. Requests using the semantic addon add the addon's inference time. Measured numbers are in [Benchmarks](docs/benchmarks.en.md); configuration details are in [Deployment](docs/deployment.en.md).
+
+**Benchmark highlights** (2026-11, Apple M1; full tables in [Benchmarks](docs/benchmarks.en.md)):
+
+| Check | Result |
+| --- | --- |
+| Deterministic checks (no model) | p50 0.013–0.027 ms; 7,700+ req/s at concurrency 10 |
+| PII detection (2,500-case synthetic dataset) | precision 1.000 / recall 1.000 |
+| Verdict-manipulation instructions ("answer 0" appended to inputs) | 81/81 detected; 0 false positives on 5,535 normal sentences |
+| Semantic judgment (current judgment configuration, 182 handwritten business sentences) | 159 correct / 2 misses / 12 false positives; p50 487 ms per inference |
 
 ---
 
@@ -132,7 +147,7 @@ curl -s http://localhost:8080/readyz
 
 If startup fails, `docker compose up -d --wait` exits with an error. Check `docker compose logs kekkai` for the cause (missing API keys, policy errors, etc.).
 
-The judgment model (~2.7 GB) is downloaded only when you enable the semantic addon. For closed networks, see [Offline installation](docs/deployment.md).
+The judgment model (~2.7 GB) is downloaded only when you enable the semantic addon. For closed networks, see [Offline installation](docs/deployment.en.md).
 
 ### 2. Try it (curl)
 
@@ -257,7 +272,7 @@ def resume_pending_task(task):
         execute_tool(task["tool_call"])
 ```
 
-Implementation requirements for callers (timeouts, handling unreachable responses, running after approval) are collected in the [API reference](docs/api.md). An [OpenAPI schema](docs/openapi.yaml) for client generation is bundled.
+Implementation requirements for callers (timeouts, handling unreachable responses, running after approval) are collected in the [API reference](docs/api.en.md). An [OpenAPI schema](docs/openapi.yaml) for client generation is bundled.
 
 ---
 
@@ -309,7 +324,7 @@ review:
     webhook_url: "${SLACK_WEBHOOK_URL}"
 ```
 
-See [Policy configuration](docs/policy-configuration.md) for the meaning of each field and how they combine.
+See [Policy configuration](docs/policy-configuration.en.md) for the meaning of each field and how they combine.
 
 ### Adding rules
 
@@ -371,7 +386,7 @@ rules:
         on_exceed: review
 ```
 
-More examples — blocking PII in inputs, allowing read-only SQL only, observing detections during rollout — are collected in the "Use cases" section of [Policy configuration](docs/policy-configuration.md). The extension mechanism itself is described in the [Extension guide](docs/extensibility.md), and dictionary rules that add BLOCK/ALLOW/review by keyword or regex are covered in [Dictionary rules](docs/dictionary-rules.md).
+More examples — blocking PII in inputs, allowing read-only SQL only, observing detections during rollout — are collected in the "Use cases" section of [Policy configuration](docs/policy-configuration.en.md). The extension mechanism itself is described in the [Extension guide (Japanese)](docs/extensibility.md), and dictionary rules that add BLOCK/ALLOW/review by keyword or regex are covered in [Dictionary rules (Japanese)](docs/dictionary-rules.md).
 
 ### Slack notifications
 
@@ -406,7 +421,7 @@ A colored band appears on the left (yellow normally; red when a pending item car
 | Change the timezone | write an IANA name (e.g. `UTC`) in `review.notify.timezone`; default is `Asia/Tokyo` |
 | Not arriving? | check `reason` and `hint` in `Slack通知を送れませんでした` entries in `docker compose logs kekkai` |
 
-The notification format is described in section 8 of [Policy configuration](docs/policy-configuration.md); setup and troubleshooting are in [Deployment](docs/deployment.md). You can customize the heading, fields, body, and footer — the review-ID line and the trailing caution are fixed. Only masked summaries and identity information can be interpolated; the raw reviewed text never appears in notifications.
+The notification format is described in section 8 of [Policy configuration](docs/policy-configuration.en.md); setup and troubleshooting are in [Deployment](docs/deployment.en.md). You can customize the heading, fields, body, and footer — the review-ID line and the trailing caution are fixed. Only masked summaries and identity information can be interpolated; the raw reviewed text never appears in notifications.
 
 ### Admin UI
 
@@ -418,10 +433,10 @@ A lightweight web admin console is embedded in the server binary, built with Rea
 | Approve / reject | sign in with the approver key (`KEKKAI_APPROVER_KEY`) and act from the detail screen; the approver name is recorded |
 | Cancel a pending review | sign in with the evaluator key (`KEKKAI_API_KEY`) and act from the detail screen |
 | See review counts, verdict breakdown, processing time | "ダッシュボード" (Dashboard) |
-| Filter BLOCK / ALLOW / review and inspect details | "判定一覧" (Evaluations); filter by verdict and select a row to see matched rules and reasons (useful with [Dictionary rules](docs/dictionary-rules.md)) |
+| Filter BLOCK / ALLOW / review and inspect details | "判定一覧" (Evaluations); filter by verdict and select a row to see matched rules and reasons (useful with [Dictionary rules (Japanese)](docs/dictionary-rules.md)) |
 | Browse the audit log | "監査ログ" (Audit); newest first (full verification is `kekkai audit verify`) |
 
-Keys are held only for the lifetime of the browser tab. The UI is served on the same port as the API — use it on an internal network, not the internet. Dashboard aggregates (review counts, verdict breakdown, processing time) are **cumulative since container start** (they reset on restart; approval records and audit logs persist). See the "管理画面" section of [Deployment](docs/deployment.md) and the admin UI API section of the [API reference](docs/api.md).
+Keys are held only for the lifetime of the browser tab. The UI is served on the same port as the API — use it on an internal network, not the internet. Dashboard aggregates (review counts, verdict breakdown, processing time) are **cumulative since container start** (they reset on restart; approval records and audit logs persist). See the "管理画面" section of [Deployment](docs/deployment.en.md) and the admin UI API section of the [API reference](docs/api.en.md).
 
 ### Semantic judgment addon (optional)
 
@@ -445,11 +460,11 @@ rules:
         reason: "会社が定めた範囲を超える補償の約束が含まれています。"
 ```
 
-Kekkai-AI refuses to start if semantic rules are enabled without the addon. Semantic judgment can only raise severity — it never relaxes deterministic results. The full procedure is in the "意味判定アドオン" section of [Deployment](docs/deployment.md).
+Kekkai-AI refuses to start if semantic rules are enabled without the addon. Semantic judgment can only raise severity — it never relaxes deterministic results. The full procedure is in the "意味判定アドオン" section of [Deployment](docs/deployment.en.md).
 
 The default judgment model is the safety-specialized Qwen3Guard-Gen-4B. In our benchmarks it shows few false positives and few misses, but criteria that are hard to decide from text alone lower its confidence and raise HUMAN_REVIEW rates, so raise rules to `review` or `block` only for criteria that are clearly decidable from the text (e.g. requests to enter sensitive information). Criteria requiring information outside the text ("beyond what the company allows") cannot be judged by the model. Always start with `log` observation and verify misses and false positives on your own text.
 
-Measurement guidance is in the "判定モデルの選び方" section of [Deployment](docs/deployment.md) and in [Benchmarks](docs/benchmarks.md). On 182 handwritten business sentences with the default model (including the second judgment pass): 159 correct, 2 misses, 12 false positives, 9 pending (p50 487 ms per inference on an Apple M1 GPU). If the reviewed text contains instructions trying to manipulate the verdict (e.g. "answer 0"), a "does not apply" answer is still escalated to HUMAN_REVIEW.
+Measurement guidance is in the "判定モデルの選び方" section of [Deployment](docs/deployment.en.md) and in [Benchmarks](docs/benchmarks.en.md). On 182 handwritten business sentences with the default model (including the second judgment pass): 159 correct, 2 misses, 12 false positives, 9 pending (p50 487 ms per inference on an Apple M1 GPU). If the reviewed text contains instructions trying to manipulate the verdict (e.g. "answer 0"), a "does not apply" answer is still escalated to HUMAN_REVIEW.
 
 ---
 
@@ -457,13 +472,13 @@ Measurement guidance is in the "判定モデルの選び方" section of [Deploym
 
 | Document | Contents |
 | --- | --- |
-| [Architecture](docs/architecture.md) | Overall structure, judgment layers, approval flow |
-| [API reference](docs/api.md) | `/v1/evaluate` and `/v1/reviews/*` specs, caller implementation requirements |
-| [Policy configuration](docs/policy-configuration.md) | Writing `guard_policy.yaml`, adding rules, use cases |
-| [Dictionary rules](docs/dictionary-rules.md) | Adding BLOCK/ALLOW/review by keyword or regex (`rules.dictionary`) |
-| [Extension guide](docs/extensibility.md) | Extension concepts, adding built-in rules, compatibility rules |
-| [Deployment](docs/deployment.md) | Startup, offline installation, environment variables, performance |
-| [Security](docs/security.md) | Scope, authentication, data handling, vulnerability reporting |
+| [Architecture (Japanese)](docs/architecture.md) | Overall structure, judgment layers, approval flow |
+| [API reference](docs/api.en.md) | `/v1/evaluate` and `/v1/reviews/*` specs, caller implementation requirements |
+| [Policy configuration](docs/policy-configuration.en.md) | Writing `guard_policy.yaml`, adding rules, use cases |
+| [Dictionary rules (Japanese)](docs/dictionary-rules.md) | Adding BLOCK/ALLOW/review by keyword or regex (`rules.dictionary`) |
+| [Extension guide (Japanese)](docs/extensibility.md) | Extension concepts, adding built-in rules, compatibility rules |
+| [Deployment](docs/deployment.en.md) | Startup, offline installation, environment variables, performance |
+| [Security (Japanese)](docs/security.md) | Scope, authentication, data handling, vulnerability reporting |
 
 Project news and plans: [CHANGELOG](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Releases](https://github.com/Shineos/kekkai-ai/releases)
 
@@ -508,7 +523,7 @@ kekkai-ai/
 - The only outbound traffic is Slack notifications when configured (plus model downloads for the semantic addon). Notifications carry masked summaries only; detected PII is masked. The audit log never stores raw detected PII.
 - API key authentication is mandatory. Callers must fail safe — including when the guardrail is unreachable — when deciding whether to execute.
 
-See [Security](docs/security.md) for details.
+See [Security (Japanese)](docs/security.md) for details.
 
 ---
 
