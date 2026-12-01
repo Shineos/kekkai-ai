@@ -429,7 +429,6 @@ Criteria that are hard to express in code can be judged by a local LLM through t
 
 1. **Start the addon.** Run `docker compose --profile semantic up -d --wait`. The first launch downloads the judgment model (~2.7 GB). Business-rule judgment (`custom_rules`) and input-safety judgment (`input_safety`) share the same `semantic` profile and the same model — one flag starts everything.
 2. **Enable semantic rules in the policy.** Under `rules.semantic`, uncomment the bundled `jailbreak_prompt` example or write your own rules in Japanese.
-2. **Write semantic rules in the policy.** Under `rules.semantic`, in Japanese (the bundled `jailbreak_prompt` rule is defined this way).
 
 ```yaml
 engine:

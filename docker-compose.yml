@@ -184,7 +184,7 @@ services:
       KEKKAI_LLM_SLOTS: ${KEKKAI_LLM_SLOTS:-1}
       KEKKAI_LLM_CTX_SIZE: ${KEKKAI_LLM_CTX_SIZE:-2048}
 
-  # 入力の安全性の判定（rules.semantic.input_safety)用の llama.cpp サーバー。
+  # 入力の安全性の判定（rules.semantic.input_safety）用の llama.cpp サーバー。
   llm-guard:
     <<: *llama
     profiles:
