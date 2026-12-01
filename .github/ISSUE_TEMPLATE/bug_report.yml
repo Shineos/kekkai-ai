@@ -1,0 +1,40 @@
+name: Bug report
+description: Report a problem with Kekkai-AI. Japanese and English are both welcome.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug. **Secrets and personal data must be redacted** from any request/response you paste.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you expected vs. what actually happened.
+    validations:
+      required: true
+  - type: textarea
+    id: request-response
+    attributes:
+      label: Request and response
+      description: The /v1/evaluate request (phase, user_input, llm_output) and the response. Redact secrets and personal data.
+      render: shell
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: docker compose logs kekkai output around the problem. Redact sensitive values.
+      render: shell
+  - type: input
+    id: version
+    attributes:
+      label: Version / environment
+      description: e.g. v0.1.1, Docker Desktop on macOS, Linux x86_64
+    validations:
+      required: true
+  - type: textarea
+    id: policy
+    attributes:
+      label: Policy section involved
+      description: The relevant part of guard_policy.yaml (redact domains, roles, etc. if sensitive).
+      render: yaml

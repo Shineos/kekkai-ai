@@ -1,0 +1,36 @@
+name: New detection request
+description: Request a new built-in detection (PII type, tool-check preset, pattern). Japanese and English are both welcome.
+labels: [enhancement, detection]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        New built-in detections always start with the `log` action — they never change existing verdicts. See [CONTRIBUTING.md](https://github.com/Shineos/kekkai-ai/blob/main/CONTRIBUTING.md).
+  - type: textarea
+    id: detection
+    attributes:
+      label: What should be detected?
+      description: The type of information or operation (e.g. a PII format used in a specific country, a risky tool call).
+    validations:
+      required: true
+  - type: textarea
+    id: examples
+    attributes:
+      label: Example data
+      description: 3-5 example values that should be detected (use obviously fake values), and examples that should NOT be detected (near-miss cases).
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of detection
+      options:
+        - PII pattern (patterns package)
+        - Tool-call check (structural checks)
+        - Dictionary rule example
+        - Semantic rule example (needs the addon)
+  - type: textarea
+    id: context
+    attributes:
+      label: Context / use case
+      description: Where does this appear in your data? Why does it matter?

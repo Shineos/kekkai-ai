@@ -2,6 +2,8 @@
 
 # ⛩️ Kekkai-AI
 
+[![CI](https://github.com/Shineos/kekkai-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/Shineos/kekkai-ai/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Shineos/kekkai-ai)](https://github.com/Shineos/kekkai-ai/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Go](https://img.shields.io/badge/Go-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![Core](https://img.shields.io/badge/core-Go%20%2B%20SQLite-blue.svg)](docs/architecture.md)
