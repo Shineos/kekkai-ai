@@ -314,7 +314,7 @@ Apple M1（8コア、8 GB）で llama.cpp を Metal で起動し、k6 で負荷�
 | CPU のみ | 8〜16 vCPU | 1.5B／0.6B を使う。4B を CPU で動かすと 1 件あたり約 2.9 秒（4 vCPU 実測）となり、承認待ちが増えます |
 | GPU 1台 | L4 24GB 以上 | 4B。実測では p50 483ms／p95 746ms（Metal） |
 
-**過負荷時の挙動:** スロット不足（busy）やタイムアウトはエラーにはならず、ポリシーの `engine.fallback_decision`（既定 `HUMAN_REVIEW`）に安全側へ倒れます。呼び出し側の再送は `request_id` 付きで行ってください。監視には `kekkai_llm_requests_total{result="timeout"}` と `result="busy"` を使います。どちらも増えたら、スロット・タイムアウトの増加、または `phase`／`scope` で適用文を絞るか、同じ文章に適用するルールを減らすのが対処の順序です。
+**過負荷時の挙動:** スロット不足（busy）やタイムアウトはエラーにはならず、ポリシーの `engine.fallback_decision`（既定 `HUMAN_REVIEW`）に安全側へ倒れます。アドオンそのものが停止したときも同じ挙動です（試験済み: 接続不能なURLでも判定APIはHTTP 200で `HUMAN_REVIEW` を返し、監査には `engine.fallback` が記録されます）。呼び出し側の再送は `request_id` 付きで行ってください。監視には `kekkai_llm_requests_total{result="timeout"}`・`result="busy"`・`result="error"` を使います（`error` はアドオンに到達できないとき）。これらが増えたら、スロット・タイムアウトの増加、または `phase`／`scope` で適用文を絞るか、同じ文章に適用するルールを減らすのが対処の順序です。
 
 ### 同時接続について
 
