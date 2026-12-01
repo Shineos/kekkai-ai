@@ -92,16 +92,16 @@ func (s *Server) evaluationsHandler(w http.ResponseWriter, r *http.Request) {
 
 // evaluationJSON は、判定一覧の1件。items はマスク済みの要約（原文は含まない）。
 type evaluationJSON struct {
-	ID            string `json:"evaluation_id"`
-	Decision      string `json:"decision"`
-	Phase         string `json:"phase"`
-	Degraded      bool   `json:"degraded"`
-	Items         any    `json:"items"`
-	Reasons       any    `json:"reasons,omitempty"`
-	ReviewID      string `json:"review_id,omitempty"`
-	PolicyVersion string `json:"policy_version"`
-	RequestHash   string `json:"request_hash"`
-	CreatedAt     string `json:"created_at"`
+	ID            string  `json:"evaluation_id"`
+	Decision      string  `json:"decision"`
+	Phase         string  `json:"phase"`
+	Degraded      bool    `json:"degraded"`
+	Items         any     `json:"items"`
+	Reasons       any     `json:"reasons,omitempty"`
+	ReviewID      string  `json:"review_id,omitempty"`
+	PolicyVersion string  `json:"policy_version"`
+	RequestHash   string  `json:"request_hash"`
+	CreatedAt     string  `json:"created_at"`
 	LatencyMS     float64 `json:"latency_ms"`
 }
 

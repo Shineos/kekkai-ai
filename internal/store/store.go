@@ -324,7 +324,7 @@ func (s *Store) AuditCount(ctx context.Context) (int64, error) {
 }
 
 // CountEvaluationsByDecision は、保存している審査の記録を判定ごとに数える
-//（管理画面のダッシュボード用。記録は evaluationRetention のあいだ保持される）。
+// （管理画面のダッシュボード用。記録は evaluationRetention のあいだ保持される）。
 func (s *Store) CountEvaluationsByDecision(ctx context.Context) (map[string]int, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT decision, count(*) FROM evaluations GROUP BY decision`)
 	if err != nil {

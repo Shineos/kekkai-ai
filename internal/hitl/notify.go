@@ -534,9 +534,9 @@ type slackAttachment struct {
 }
 
 type slackBlock struct {
-	Type     string      `json:"type"` // header、section、divider、context、actions
-	Text     *slackText  `json:"text,omitempty"`
-	Fields   []slackText `json:"fields,omitempty"`
+	Type   string      `json:"type"` // header、section、divider、context、actions
+	Text   *slackText  `json:"text,omitempty"`
+	Fields []slackText `json:"fields,omitempty"`
 	// Elements は、context ブロックでは slackText、actions ブロックでは slackButton の並び。
 	Elements []any `json:"elements,omitempty"`
 }
