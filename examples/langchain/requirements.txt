@@ -1,0 +1,3 @@
+# kekkai-ai は PyPI 公開後にこの行を有効化する（現時点では未公開のため README の手順でリポジトリから入れる）
+# kekkai-ai==0.1.0
+langchain-core>=0.3
