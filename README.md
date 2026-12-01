@@ -23,6 +23,15 @@ Every decision completes inside your own environment. Nothing is sent to externa
 
 ---
 
+## Preview
+
+The embedded admin UI (dashboard, approvals, audit log) ships in the same binary — no extra container:
+
+| Dashboard | Pending approvals |
+|---|---|
+| ![Admin dashboard](docs/images/admin-dashboard.png) | ![Pending reviews](docs/images/admin-pending.png) |
+| ![Review detail](docs/images/admin-review-detail.png) | ![Audit log](docs/images/admin-audit.png) |
+
 ## Background
 
 Kekkai-AI started as the guardrails we had to design and build from scratch every time we shipped an AI agent. We extracted them from the agent itself and turned them into a standalone tool, so every project can use the same one.

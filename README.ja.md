@@ -19,6 +19,15 @@
 
 ---
 
+## スクリーンショット
+
+管理画面（ダッシュボード・承認・監査ログ）は、同じバイナリに同梱されています。追加のコンテナは不要です:
+
+| ダッシュボード | 承認待ち |
+|---|---|
+| ![管理画面ダッシュボード](docs/images/admin-dashboard.png) | ![承認待ち一覧](docs/images/admin-pending.png) |
+| ![審査詳細](docs/images/admin-review-detail.png) | ![監査ログ](docs/images/admin-audit.png) |
+
 ## 背景
 
 Kekkai-AI は、弊社がAIエージェントを開発するたびに設計・開発してきたガードレールを、エージェントの本体から外出しして、ツール化したものです。
