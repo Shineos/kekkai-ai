@@ -195,6 +195,28 @@ docker compose exec kekkai /kekkai notify preview   # 送らずに、見本の J
 - **`/readyz`。** `503` が続く場合は、意味判定アドオンを使っているときはその推論サーバーを確認してください。
 - **意味判定の失敗率（アドオンを使う場合）。** タイムアウトやエラーが増えると、その分だけ承認待ちが増えます。`kekkai_llm_requests_total` のうち失敗の割合が高くなったら、推論サーバーの負荷とタイムアウト設定を見直してください。
 
+### Prometheus / OpenTelemetry
+
+`/metrics` で公開しているメトリクスは Prometheus 形式です。Prometheus の scrape_configs に追加するだけで収集できます。
+
+```yaml
+# prometheus.yml
+scrape_configs:
+  - job_name: "kekkai"
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials: <審査用キー>
+    static_configs:
+      - targets: ["kekkai:8080"]
+```
+
+実運用では credentials に直接キーを書かず、`credentials_file` でファイルから読ませるのが安全です。
+
+OpenTelemetry へは、OpenTelemetry Collector の `prometheus` レシーバーで同じ `/metrics` をスクレイプして OTLP で送る構成で接続できます（Kekkai-AI 側の追加設定は不要）。
+
+OTLP の直接出力やトレース対応は、次のマイナーバージョンで対応を予定しています。
+
 ### バックアップ
 
 `data` ボリュームのSQLiteファイルが保存対象です。コンテナを停止してから、次のように取り出します。
