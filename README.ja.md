@@ -453,6 +453,8 @@ rules:
 | [デプロイと運用](docs/deployment.md) | 起動、オフライン導入、環境変数、性能 |
 | [セキュリティ](docs/security.md) | 対応範囲、認証、データ取り扱い、脆弱性報告 |
 
+変更履歴と今後の計画: [CHANGELOG](CHANGELOG.md) · [ロードマップ](ROADMAP.md) · [リリース](https://github.com/Shineos/kekkai-ai/releases)
+
 脅威モデルなど、攻撃の糸口になる内部の設計文書は公開していません。
 
 ---

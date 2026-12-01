@@ -1,0 +1,31 @@
+# Roadmap
+
+This is a public, high-level roadmap. Dates are not committed; priorities
+shift with user feedback — please open a
+[discussion](https://github.com/Shineos/kekkai-ai/discussions) if something
+here matters to you.
+
+## Done (v0.1.x)
+
+- Three-layer judgment pipeline (structural tool-call checks, Japanese PII
+  patterns, optional semantic judgment addon)
+- Human-in-the-loop approvals via API and Slack approve/reject buttons
+- Embedded admin UI, hash-chained audit log
+- Core-only default startup; semantic addon as a compose profile
+
+## Next
+
+- **MCP (Model Context Protocol) support** — expose the guardrail as an MCP
+  server and/or run as a filtering proxy in front of MCP tool calls
+- **Python client SDK** — thin sync client for evaluate / review / approve
+- **Framework integration examples** — LangChain / LangGraph / Dify
+
+## Considering
+
+- Microsoft Teams approval notifications
+- PII detection beyond Japanese
+- Batched/better callback delivery (resend API, per-callback URLs)
+- Admin UI extensions (audit filters, key rotation flow, localization)
+
+Items under "Considering" are not committed. Items under "Next" are
+planned for the upcoming minor versions.

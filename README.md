@@ -457,6 +457,8 @@ Measurement guidance is in the "判定モデルの選び方" section of [Deploym
 | [Deployment](docs/deployment.md) | Startup, offline installation, environment variables, performance |
 | [Security](docs/security.md) | Scope, authentication, data handling, vulnerability reporting |
 
+Project news and plans: [CHANGELOG](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Releases](https://github.com/Shineos/kekkai-ai/releases)
+
 Internal design documents that would aid attackers, such as the threat model, are not published.
 
 ---

@@ -41,19 +41,5 @@ web/admin/dist/
 .omc/
 .claude/
 
-# ---- フロントエンドの依存 ----
-node_modules/
-
-# ---- ローカルのビルド成果物 ----
-/dseval
-data/
-*.log
-*api_key*
-
-# ---- ローカルの作業ディレクトリ ----
-.omc/
-.claude/
-
 # ---- 管理画面のビルド成果物（docker build がイメージ内で生成する。git には含めない）----
-web/admin/dist/
 internal/admin/static/assets/
