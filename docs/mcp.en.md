@@ -93,34 +93,44 @@ Each field of the `mcpServers` entry and how to choose its value in production:
 }
 ```
 
-### Example 2: guarding an MCP server on a remote host (over ssh)
+### Example 2: guarding an MCP server on a remote host (recommended — the client config is one line)
 
-To run the MCP server on a remote host (e.g. `user@server.internal.example.com`) whose
-review API only listens on loopback, include a port forward in the child ssh command:
+When the MCP server runs on a remote host, **put the gateway on that host too**. Prepare
+once, on the host:
+
+1. **Run the Kekkai-AI server persistently** (launchd / systemd)
+2. **A gateway launcher script** (the evaluator key is read from a file on the host):
+
+   ```sh
+   #!/bin/sh
+   cd "$(dirname "$0")"
+   export KEKKAI_EVALUATOR_KEY=$(cat .evaluator-key)
+   exec ./kekkai mcp-gateway --kekkai-url http://127.0.0.1:8080 -- python3 mcp_server.py
+   ```
+
+3. The MCP server itself you want guarded (`mcp_server.py` above)
+
+Issue the evaluator key from the admin UI (`/admin/`, "Keys" tab) and save it to
+`.evaluator-key` (chmod 600).
+
+The client config is then **a single ssh line**. No kekkai binary on the client, and no
+tunnel needed even if the review API listens on loopback — the gateway connects to both
+the review API and the MCP server inside the same host:
 
 ```json
 {
   "mcpServers": {
     "kekkai-mcp-server": {
       "type": "stdio",
-      "command": "kekkai",
-      "args": [
-        "mcp-gateway",
-        "--kekkai-url", "http://127.0.0.1:18099",
-        "--", "ssh", "-L", "18099:127.0.0.1:18099",
-        "user@server.internal.example.com",
-        "python3", "~/kekkai-tools/mcp_server.py"
-      ],
-      "env": { "KEKKAI_EVALUATOR_KEY": "ek_…" }
+      "command": "ssh",
+      "args": ["user@server.internal.example.com", "~/kekkai-tools/start-gateway.sh"]
     }
   }
 }
 ```
 
-`-L 18099:…` makes `127.0.0.1:18099` from the gateway's point of view reach the remote
-host's review API (the tunnel lives exactly as long as the MCP server). If your
-Kekkai-AI server is reachable from the client directly, drop `-L` and set `--kekkai-url`
-to that address.
+Revoke / re-issue keys from the admin UI and swap the key file on the host. The key never
+lives in the client's config file.
 
 ## Behavior per verdict
 
