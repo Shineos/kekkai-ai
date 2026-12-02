@@ -107,7 +107,7 @@ components:
           maxLength: 128
     EvaluateResponse:
       type: object
-      required: [decision, evaluation_id, policy_version, request_hash, items, reasons, latency_ms, degraded]
+      required: [decision, evaluation_id, policy_version, items, reasons, latency_ms, degraded]
       properties:
         decision:
           type: string
@@ -118,6 +118,7 @@ components:
           type: string
         request_hash:
           type: string
+          description: 承認待ち（HUMAN_REVIEW）のときのみ設定される。それ以外の応答では省略される
         review_id:
           type: string
           description: decision が HUMAN_REVIEW のときに発行される承認ID

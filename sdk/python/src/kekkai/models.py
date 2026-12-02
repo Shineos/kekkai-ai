@@ -83,7 +83,7 @@ class Verdict:
             policy_version=d["policy_version"],
             # 実サーバーは承認待ちでないとき request_hash を省略する
             # （internal/api/response.go の request_hash,omitempty）。
-            # OpenAPI では required 扱いだが、実挙動に合わせ get で受ける。
+            # 省略されても壊れないよう get で受ける。
             request_hash=d.get("request_hash", ""),
             degraded=bool(d["degraded"]),
             items=tuple(ReviewItem.from_payload(x) for x in d.get("items", ())),
