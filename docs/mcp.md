@@ -70,7 +70,7 @@ Claude Code の設定（`mcpServers`）の各フィールドと、本番での�
 | `type` | 常に `"stdio"` | — |
 | `command` | **クライアント側の PC にある kekkai バイナリ**。`go install github.com/Shineos/kekkai-ai/cmd/kekkai@latest` で導入し、PATH 上の `kekkai` を指定するのが本番の標準 | `go install` またはリリースページのバイナリ |
 | `args` の `"mcp-gateway"` 以降 | **守りたい MCP サーバーの起動コマンド**。普段 Claude Code に設定しているそのサーバーの `command` と `args` を、`--` の後にそのまま移動する（例: `npx -y @modelcontextprotocol/server-filesystem /tmp`） | 既存のその MCP サーバーの設定 |
-| `args` の `--kekkai-url` | 審査 API の URL。**Kekkai-AI サーバーにクライアントから到達できるアドレス**（例: `http://kekkai.internal.example.com:8080`）。対象 MCP サーバーが遠隔ホストで、審査 API がループバックでしか待受けていない場合は、ssh の `-L` 転送を子プロセスのコマンドに含める（下の例2） | Kekkai-AI サーバーのデプロイ構成 |
+| `args` の `--kekkai-url` | 審査 API の URL。**ゲートウェイから到達できるアドレス**を指定します（例: `http://kekkai.internal.example.com:8080`）。遠隔ホストの MCP サーバーを守る場合は、**ゲートウェイごとホストに置く例2が推奨** — このフラグはホスト上のループバックアドレスを指すだけでよく、ポート転送も不要 | Kekkai-AI サーバーのデプロイ構成 |
 | `env` の `KEKKAI_EVALUATOR_KEY` | **管理画面（`/admin/` の「キー管理」タブ）で発行した審査用キー**（`ek_` で始まる）。ラベルには用途を入れる（例: `mcp-gateway@client-pc`）。平文は発行時に一度だけ表示されるので、そこでコピーして設定に貼る。失効・再発行は同じ画面から | 管理画面での発行（発行には管理者キーが必要） |
 
 ### 例1: 同じ PC 上の MCP サーバーを守る（最も一般的）
