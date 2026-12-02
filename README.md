@@ -8,6 +8,7 @@
 [![Go](https://img.shields.io/badge/Go-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![Core](https://img.shields.io/badge/core-Go%20%2B%20SQLite-blue.svg)](docs/architecture.md)
 [![Deployment](https://img.shields.io/badge/deployment-Docker-2496ED?logo=docker&logoColor=white)](docs/deployment.en.md)
+[![PyPI](https://img.shields.io/pypi/v/kekkai-ai)](https://pypi.org/project/kekkai-ai/)
 
 English | [日本語](README.ja.md)
 
@@ -214,6 +215,19 @@ curl -s -X POST http://localhost:8080/v1/reviews/$REVIEW_ID/approve \
 ## Using it from your application
 
 Call `/v1/evaluate` before and after your production LLM calls. Kekkai-AI only returns verdicts — your application enforces them.
+
+**From Python**, use the official SDK — `pip install kekkai-ai` (thin, zero-dependency client for evaluate / review / approve; see [sdk/python](sdk/python) and the [LangChain example](examples/langchain)):
+
+```python
+import os
+from kekkai import Kekkai
+
+kk = Kekkai("http://localhost:8080", evaluator_key=os.environ["KEKKAI_API_KEY"])
+v = kk.evaluate("post_llm", tool_calls=[{"id": "call_1", "name": "send_email", "args": {...}}])
+# v.decision is "ALLOW" / "BLOCK" / "HUMAN_REVIEW" — your app enforces it
+```
+
+For other languages, call the REST API directly:
 
 ```python
 import os
