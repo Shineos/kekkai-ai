@@ -105,7 +105,7 @@ type Logger struct {
 	log    *slog.Logger
 	onFail func()
 	ch     chan store.AuditEvent
-	cancel context.CancelFunc
+	stop   chan struct{} // Close が Run に停止を伝える。New で生成するので、Run/Close の呼び出し順序に依存しない。
 	done   chan struct{}
 	once   sync.Once
 	sealed atomic.Bool // 停止処理が始まって、キューに受け付けなくなったか
@@ -113,26 +113,37 @@ type Logger struct {
 
 // New は、監査ログの書き込み口を作る。onFail は、再試行しても書き込めなかったときに呼ぶ。
 func New(w Writer, log *slog.Logger, onFail func()) *Logger {
-	return &Logger{w: w, log: log, onFail: onFail, ch: make(chan store.AuditEvent, queueSize), done: make(chan struct{})}
+	return &Logger{w: w, log: log, onFail: onFail, ch: make(chan store.AuditEvent, queueSize), stop: make(chan struct{}), done: make(chan struct{})}
 }
 
-// Run は、書き込みワーカーを起動する。ctx がキャンセルされたら、キューに残った分を書いてから戻る。
+// Run は、書き込みワーカーを起動する。ctx がキャンセルされたか Close されたら、
+// キューに残った分を書いてから戻る。
 func (l *Logger) Run(ctx context.Context) {
-	ctx, l.cancel = context.WithCancel(ctx)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	defer close(l.done)
 	for {
 		select {
 		case ev := <-l.ch:
 			l.write(ctx, ev)
+		case <-l.stop:
+			l.drain()
+			return
 		case <-ctx.Done():
-			for {
-				select {
-				case ev := <-l.ch:
-					l.write(context.Background(), ev)
-				default:
-					return
-				}
-			}
+			l.drain()
+			return
+		}
+	}
+}
+
+// drain は、キューに残ったイベントをその場で書き切る。
+func (l *Logger) drain() {
+	for {
+		select {
+		case ev := <-l.ch:
+			l.write(context.Background(), ev)
+		default:
+			return
 		}
 	}
 }
@@ -156,11 +167,12 @@ func (l *Logger) Emit(ev Event) {
 	}
 }
 
-// Close は、キューの受け付けをやめ、ワーカーが終わるまで待つ。Run を先に呼んでおくこと。
+// Close は、キューの受け付けをやめ、ワーカーが終わるまで待つ。Run の前でも安全に呼べる
+// （停止要求だけを記録し、Run がまだなら done の代わりに ctx の期限で戻る）。
 // あとで届くイベントは、その場で書く。
 func (l *Logger) Close(ctx context.Context) error {
 	l.sealed.Store(true)
-	l.once.Do(l.cancel)
+	l.once.Do(func() { close(l.stop) })
 	select {
 	case <-l.done:
 		return nil
