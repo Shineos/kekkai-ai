@@ -36,6 +36,9 @@ web/admin/dist/
 /dseval
 *.log
 *api_key*
+# ただしスキーマのマイグレーションはコミットする（003_api_keys.sql など。
+# 平文のキーを含むファイルではなく、テーブル定義の SQL であるため）
+!internal/store/migrations/*.sql
 
 # ---- ローカルの作業ディレクトリ ----
 .omc/
