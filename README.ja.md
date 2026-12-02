@@ -8,6 +8,7 @@
 [![Go](https://img.shields.io/badge/Go-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![Core](https://img.shields.io/badge/core-Go%20%2B%20SQLite-blue.svg)](docs/architecture.md)
 [![Deployment](https://img.shields.io/badge/deployment-Docker-2496ED?logo=docker&logoColor=white)](docs/deployment.md)
+[![PyPI](https://img.shields.io/pypi/v/kekkai-ai)](https://pypi.org/project/kekkai-ai/)
 
 [English](README.md) | 日本語
 
@@ -202,6 +203,19 @@ curl -s -X POST http://localhost:8080/v1/reviews/$REVIEW_ID/approve \
 ## アプリケーションからの利用イメージ
 
 本番LLMの呼び出し前後で Kekkai-AI の `/v1/evaluate` を呼び出します。Kekkai-AI は判定を返すだけなので、実行の制御はアプリ側が行います。
+
+**Python からは公式 SDK を使えます** — `pip install kekkai-ai`（依存ゼロの同期クライアント。evaluate / review / approve に対応。詳細は [sdk/python](sdk/python)、LangChain での組み込み例は [examples/langchain](examples/langchain)）:
+
+```python
+import os
+from kekkai import Kekkai
+
+kk = Kekkai("http://localhost:8080", evaluator_key=os.environ["KEKKAI_API_KEY"])
+v = kk.evaluate("post_llm", tool_calls=[{"id": "call_1", "name": "send_email", "args": {...}}])
+# v.decision は "ALLOW" / "BLOCK" / "HUMAN_REVIEW" — 実行の制御はアプリ側が行う
+```
+
+他言語からは REST API を直接呼び出します:
 
 ```python
 import os
