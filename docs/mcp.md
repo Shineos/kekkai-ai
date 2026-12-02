@@ -70,7 +70,7 @@ Claude Code の設定（`mcpServers`）の各フィールドと、本番での�
 | `type` | 常に `"stdio"` | — |
 | `command` | **クライアント側の PC にある kekkai バイナリ**。`go install github.com/Shineos/kekkai-ai/cmd/kekkai@latest` で導入し、PATH 上の `kekkai` を指定するのが本番の標準 | `go install` またはリリースページのバイナリ |
 | `args` の `"mcp-gateway"` 以降 | **守りたい MCP サーバーの起動コマンド**。普段 Claude Code に設定しているそのサーバーの `command` と `args` を、`--` の後にそのまま移動する（例: `npx -y @modelcontextprotocol/server-filesystem /tmp`） | 既存のその MCP サーバーの設定 |
-| `args` の `--kekkai-url` | 審査 API の URL。**Kekkai-AI サーバーにクライアントから到達できるアドレス**（例: `http://kekkai.internal.example.com:8080`）。対象 MCP サーバーが遠隔ホストで、審査 API がループバックでしか待受けていない場合は、ssh の `-L` 転送を子プロセスのコマンドに含める（下の例2） | Kekkai-AI サーバーのデプロイ構成 |
+| `args` の `--kekkai-url` | 審査 API の URL。**ゲートウェイから到達できるアドレス**を指定します（例: `http://kekkai.internal.example.com:8080`）。遠隔ホストの MCP サーバーを守る場合は、**ゲートウェイごとホストに置く例2が推奨** — このフラグはホスト上のループバックアドレスを指すだけでよく、ポート転送も不要 | Kekkai-AI サーバーのデプロイ構成 |
 | `env` の `KEKKAI_EVALUATOR_KEY` | **管理画面（`/admin/` の「キー管理」タブ）で発行した審査用キー**（`ek_` で始まる）。ラベルには用途を入れる（例: `mcp-gateway@client-pc`）。平文は発行時に一度だけ表示されるので、そこでコピーして設定に貼る。失効・再発行は同じ画面から | 管理画面での発行（発行には管理者キーが必要） |
 
 ### 例1: 同じ PC 上の MCP サーバーを守る（最も一般的）
@@ -92,30 +92,43 @@ Claude Code の設定（`mcpServers`）の各フィールドと、本番での�
 }
 ```
 
-### 例2: 遠隔ホスト上の MCP サーバーを守る（ssh 経由）
+### 例2: 遠隔ホスト上の MCP サーバーを守る（推奨・クライアントの設定は1行）
 
-MCP サーバーを遠隔ホスト（例: `user@server.internal.example.com`）で実行し、審査 API がそのホストのループバックでしか待受けていない場合は、子プロセスの ssh にポート転送を含める:
+MCP サーバーを遠隔ホストで実行するときは、**ゲートウェイごと遠隔ホストに置く**のが最も簡単です。ホスト側に一度だけ次を準備します:
+
+1. **Kekkai サーバーの常時化**（launchd / systemd など）
+2. **ゲートウェイ起動スクリプト**（審査用キーはホスト側のファイルから読む）:
+
+   ```sh
+   #!/bin/sh
+   cd "$(dirname "$0")"
+   export KEKKAI_EVALUATOR_KEY=$(cat .evaluator-key)
+   exec ./kekkai mcp-gateway --kekkai-url http://127.0.0.1:8080 -- python3 mcp_server.py
+   ```
+
+3. 守りたい MCP サーバー本体（上の例では `mcp_server.py`）
+
+審査用キーは、管理画面（`/admin/` の「キー管理」タブ）で発行したものを `.evaluator-key`
+（chmod 600）に保存します。
+
+クライアントの設定は **ssh の1行だけ**。クライアント PC に kekkai バイナリは不要で、
+審査 API がループバック待受けでもトンネルも不要です（ゲートウェイが同一ホスト内で
+審査 API と MCP サーバーの両方に接続するため）:
 
 ```json
 {
   "mcpServers": {
     "kekkai-mcp-server": {
       "type": "stdio",
-      "command": "kekkai",
-      "args": [
-        "mcp-gateway",
-        "--kekkai-url", "http://127.0.0.1:18099",
-        "--", "ssh", "-L", "18099:127.0.0.1:18099",
-        "user@server.internal.example.com",
-        "python3", "~/kekkai-tools/mcp_server.py"
-      ],
-      "env": { "KEKKAI_EVALUATOR_KEY": "ek_…" }
+      "command": "ssh",
+      "args": ["user@server.internal.example.com", "~/kekkai-tools/start-gateway.sh"]
     }
   }
 }
 ```
 
-`-L 18099:…` により、ゲートウェイから見た `127.0.0.1:18099` が遠隔ホストの審査 API に届く（このトンネルは MCP サーバーと同じ寿命で開閉する）。Kekkai-AI サーバーをクライアントから直接到達できるアドレスで運用しているなら `-L` は不要で、`--kekkai-url` にそのアドレスを指定するだけでよい。
+キーの失効・再発行は管理画面で行い、ホスト側のキーファイルを差し替えます。クライアント PC
+の設定にキーを置かないため、設定ファイルを共有してもキーが漏れません。
 
 ## 判定ごとの振る舞い
 
