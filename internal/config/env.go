@@ -17,6 +17,9 @@ import (
 const (
 	EnvEvaluatorKeys = "KEKKAI_EVALUATOR_KEYS"
 	EnvApproverKeys  = "KEKKAI_APPROVER_KEYS"
+	// EnvAdminKeys は、管理者キー（カンマ区切り）。キーの発行・一覧・失効の管理APIだけに使う。
+	// DBには保存しない（ブートストラップ鍵）。未設定のときは管理API全体が 403（機能として無効）。
+	EnvAdminKeys     = "KEKKAI_ADMIN_KEYS"
 	EnvListenAddr    = "KEKKAI_LISTEN_ADDR"
 	EnvPolicyPath    = "KEKKAI_POLICY_PATH"
 	EnvDBPath        = "KEKKAI_DB_PATH"
@@ -75,6 +78,8 @@ type Config struct {
 	DBPath        string
 	EvaluatorKeys []string
 	ApproverKeys  []string
+	// AdminKeys は、管理者キー（キーの発行・一覧・失効に使う。空なら管理APIは無効）。
+	AdminKeys     []string
 	RateLimitRPS  float64
 	RetentionDays int
 
@@ -165,6 +170,10 @@ func FromEnv() (*Config, []string, error) {
 	if c.ApproverKeys, err = splitKeys(EnvApproverKeys, os.Getenv(EnvApproverKeys)); err != nil {
 		return nil, nil, err
 	}
+	// 管理者キー。未設定のままでも起動する（管理APIが 403 を返す無効状態。既存の動作は変わらない）。
+	if c.AdminKeys, err = splitKeys(EnvAdminKeys, os.Getenv(EnvAdminKeys)); err != nil {
+		return nil, nil, err
+	}
 	// 承認用キーのラベル。キーと同じ順で、数は一致させる（少ないときは後ろのキーにラベルなし）。
 	if raw := get(EnvApproverLabels); raw != "" {
 		for _, label := range strings.Split(raw, ",") {
@@ -194,7 +203,7 @@ func FromEnv() (*Config, []string, error) {
 	for _, pair := range []struct {
 		name string
 		keys []string
-	}{{EnvEvaluatorKeys, c.EvaluatorKeys}, {EnvApproverKeys, c.ApproverKeys}} {
+	}{{EnvEvaluatorKeys, c.EvaluatorKeys}, {EnvApproverKeys, c.ApproverKeys}, {EnvAdminKeys, c.AdminKeys}} {
 		for _, k := range pair.keys {
 			if len(k) < minKeyLength {
 				warnings = append(warnings, fmt.Sprintf("%s に%d文字未満の短いキーがあります。推測を防ぐため、%d文字以上のランダムな値を推奨します", pair.name, minKeyLength, minKeyLength))

@@ -28,15 +28,20 @@ const stripeCount = 64
 
 // Options は、サーバーが使う部品。
 type Options struct {
-	Engine    *engine.Engine
-	Policy    *model.Policy
-	Store     *store.Store
-	Reviews   *hitl.Service
-	Audit     *audit.Logger
-	Metrics   *metrics.Metrics
-	Log       *slog.Logger
-	Evaluator *httpx.KeySet
-	Approver  *httpx.KeySet
+	Engine  *engine.Engine
+	Policy  *model.Policy
+	Store   *store.Store
+	Reviews *hitl.Service
+	Audit   *audit.Logger
+	Metrics *metrics.Metrics
+	Log     *slog.Logger
+	// Evaluator と Approver は KeyRing（静的なキー + DB発行キー）。
+	// DB発行キーはキャッシュされるため、キーの発行・失効のハンドラーは Invalidate で即時に反映させる。
+	Evaluator *httpx.KeyRing
+	Approver  *httpx.KeyRing
+	// Admin は、管理者キー（KEKKAI_ADMIN_KEYS。環境変数固定。DBには保存しない）。
+	// 未設定（空）のときは、管理API（/v1/admin/*）は前段で 403（admin_disabled）を返す。
+	Admin *httpx.KeySet
 	// RateLimitRPS は、APIキーごとの毎秒のリクエスト数の上限。
 	RateLimitRPS float64
 	// EvaluateTimeout は、審査のハンドラーの期限（意味判定のタイムアウト + 保存の余裕5秒）。
@@ -96,12 +101,16 @@ func New(o Options) *Server {
 	s.mux.HandleFunc("POST /v1/reviews/{id}/approve", s.decideHandler(true))
 	s.mux.HandleFunc("POST /v1/reviews/{id}/reject", s.decideHandler(false))
 	s.mux.HandleFunc("POST /v1/reviews/{id}/cancel", s.cancelHandler)
+	// キーの発行・一覧・失効。管理者キーだけが使える（未設定の環境では前段が 403 を返す）。
+	s.mux.HandleFunc("POST /v1/admin/keys", s.createKeyHandler)
+	s.mux.HandleFunc("GET /v1/admin/keys", s.listKeysHandler)
+	s.mux.HandleFunc("POST /v1/admin/keys/{key_id}/revoke", s.revokeKeyHandler)
 	s.mux.HandleFunc("POST /v1/slack/interactions", s.slackInteractions)
 	s.mux.HandleFunc("GET /v1/summary", s.summaryHandler)
 	s.mux.HandleFunc("GET /v1/audit", s.auditHandler)
 	s.mux.HandleFunc("GET /v1/evaluations", s.evaluationsHandler)
 	s.gate = &httpx.Gate{
-		Evaluator: o.Evaluator, Approver: o.Approver, Limiter: httpx.NewRateLimiter(o.RateLimitRPS),
+		Evaluator: o.Evaluator, Approver: o.Approver, Admin: o.Admin, Limiter: httpx.NewRateLimiter(o.RateLimitRPS),
 		Log: o.Log, Metrics: o.Metrics,
 	}
 	return s
@@ -136,6 +145,10 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		if !allow(w, r, http.MethodGet) {
 			return
 		}
+	case r.URL.Path == "/v1/admin/keys":
+		if !allow(w, r, http.MethodGet, http.MethodPost) {
+			return
+		}
 	case r.URL.Path == "/v1/slack/interactions":
 		if !allow(w, r, http.MethodPost) {
 			return
@@ -163,6 +176,16 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 			}
 		default:
 			httpx.WriteError(w, http.StatusNotFound, httpx.CodeNotFound, "指定したパスは存在しません。")
+			return
+		}
+	case strings.HasPrefix(r.URL.Path, "/v1/admin/keys/"):
+		// /v1/admin/keys/{key_id}/revoke の形だけを受け付ける。
+		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/v1/admin/keys/"), "/")
+		if len(parts) != 2 || parts[0] == "" || parts[1] != "revoke" {
+			httpx.WriteError(w, http.StatusNotFound, httpx.CodeNotFound, "指定したパスは存在しません。")
+			return
+		}
+		if !allow(w, r, http.MethodPost) {
 			return
 		}
 	default:

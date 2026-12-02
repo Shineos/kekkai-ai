@@ -55,9 +55,11 @@ type HTTPMetrics interface {
 
 // Gate は、全ハンドラーの前段で共通に行う確認をまとめたもの。
 // 順序は、パニックの捕捉、リクエストIDの付与、アクセスログ、本文の上限、認証、レート制限。
+// Evaluator と Approver は KeyRing（静的なキー + DB発行キー）で、Admin は KeySet（環境変数固定）で確かめる。
 type Gate struct {
-	Evaluator *KeySet
-	Approver  *KeySet
+	Evaluator *KeyRing
+	Approver  *KeyRing
+	Admin     *KeySet
 	Limiter   *RateLimiter
 	Log       *slog.Logger
 	Metrics   HTTPMetrics
@@ -73,7 +75,11 @@ const (
 	scopeEvaluator              // 審査用キー
 	scopeApprover               // 承認用キー
 	scopeEither                 // 審査用キーか承認用キー
+	scopeAdmin                  // 管理者キー（キーの発行・一覧・失効）
 )
+
+// adminDisabledBody は、管理APIが無効な環境（KEKKAI_ADMIN_KEYS 未設定）での応答。
+const adminDisabledBody = `{"admin_disabled":true}`
 
 // Wrap は、ハンドラーの前段に共通の確認を置く。
 func (g *Gate) Wrap(next http.Handler) http.Handler {
@@ -118,6 +124,25 @@ func (g *Gate) Wrap(next http.Handler) http.Handler {
 			case scopeEither:
 				if keyFP, ok = g.Evaluator.Authenticate(r); !ok {
 					keyFP, ok = g.Approver.Authenticate(r)
+				}
+			case scopeAdmin:
+				// 管理API。キー（KEKKAI_ADMIN_KEYS）が未設定の環境では、キーの有無を確かめる前から
+				// 機能として無効であることを伝える（403。監査にも載らない運用上の固定応答）。
+				if g.Admin.Empty() {
+					WriteRawJSON(sw, http.StatusForbidden, adminDisabledBody)
+					return
+				}
+				keyFP, ok = g.Admin.Authenticate(r)
+				if !ok {
+					// 管理者キーではなかった。審査用・承認用のキーなら、必要な権限の種類を伝える。
+					if _, isEvaluator := g.Evaluator.Authenticate(r); isEvaluator {
+						WriteError(sw, http.StatusForbidden, CodeForbidden, "管理者用のAPIキーが必要です。")
+						return
+					}
+					if _, isApprover := g.Approver.Authenticate(r); isApprover {
+						WriteError(sw, http.StatusForbidden, CodeForbidden, "管理者用のAPIキーが必要です。")
+						return
+					}
 				}
 			default:
 				keyFP, ok = g.Evaluator.Authenticate(r)
@@ -168,6 +193,10 @@ func requiredScope(r *http.Request) scope {
 		// 軽量Web管理画面の静的ファイル。データは /v1/* のAPIがAPIキーで守るため、
 		// 画面そのものは認証なしで配る（ログイン画面を表示するため）。GET 以外は route が 405 にする。
 		return scopePublic
+	case strings.HasPrefix(path, "/v1/admin/"):
+		// キーの発行・一覧・失効。管理者キー（KEKKAI_ADMIN_KEYS）だけで行える操作。
+		// 未設定の環境では Gate が 403（admin_disabled）を返す。
+		return scopeAdmin
 	case r.Method == http.MethodGet && (path == "/v1/summary" || path == "/v1/audit" || path == "/v1/evaluations"):
 		// 管理画面のダッシュボードと監査ログと判定一覧。件数と識別情報だけで、審査対象の原文は含まないため、
 		// 審査用キーでも承認用キーでも読める。
@@ -251,6 +280,10 @@ func routeLabel(r *http.Request) string {
 		shape = path
 	case strings.HasPrefix(path, "/admin"):
 		shape = "/admin"
+	case path == "/v1/admin/keys":
+		shape = "/v1/admin/keys"
+	case strings.HasPrefix(path, "/v1/admin/keys/") && strings.HasSuffix(path, "/revoke"):
+		shape = "/v1/admin/keys/{key_id}/revoke"
 	case strings.HasPrefix(path, "/v1/reviews/"):
 		shape = "/v1/reviews/{id}"
 		// 承認と却下は、ハンドラーまで届いたときのパターンと同じ名前にする。

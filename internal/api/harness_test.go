@@ -39,6 +39,7 @@ import (
 const (
 	evaluatorKey = "evaluator-key-0123456789abcdef0123456789abcdef"
 	approverKey  = "approver-key-0123456789abcdef0123456789abcdef"
+	adminKey     = "admin-key-0123456789abcdef0123456789abcdef"
 )
 
 const rulesPolicy = `version: 1
@@ -291,13 +292,16 @@ type harness struct {
 	slackKey string
 	slackIDs []string
 	replySrv *httptest.Server // 復唱（response_url）の受け先の模擬。nil なら既定のクライアント
+	// adminKeys は、管理者キー（管理APIのテスト用）。nil にして restart すると、
+	// KEKKAI_ADMIN_KEYS 未設定の環境（管理APIが 403 admin_disabled を返す）を再現できる。
+	adminKeys []string
 }
 
 // newHarness は、本物の部品（SQLite の一時ファイル、監査ログ、承認フロー）を組み立てた模擬サーバーを作る。
 func newHarness(t *testing.T, policy string, withLLM bool, rateLimit float64) *harness {
 	t.Helper()
 	h := &harness{t: t, logs: &syncBuffer{}, rate: rateLimit, reg: engine.NewRegistry(),
-		labels: map[string]string{}}
+		labels: map[string]string{}, adminKeys: []string{adminKey}}
 	h.reg.Add(jp_pii.Pack{})
 	h.reg.Add(tools.Pack{})
 	if withLLM {
@@ -376,15 +380,21 @@ func (h *harness) start() {
 		reviews.SetDecisionSink(h.decisionSink)
 	}
 	h.srv = api.New(api.Options{
-		Engine:          engine.New(h.reg, engine.Options{SemanticBudget: 500 * time.Millisecond, Observer: h.m, RetryJudges: h.retry}),
-		Policy:          h.policy,
-		Store:           h.st,
-		Reviews:         reviews,
-		Audit:           h.aud,
-		Metrics:         h.m,
-		Log:             logger,
-		Evaluator:       httpx.NewKeySet([]string{evaluatorKey}),
-		Approver:        httpx.NewKeySet([]string{approverKey}),
+		Engine:  engine.New(h.reg, engine.Options{SemanticBudget: 500 * time.Millisecond, Observer: h.m, RetryJudges: h.retry}),
+		Policy:  h.policy,
+		Store:   h.st,
+		Reviews: reviews,
+		Audit:   h.aud,
+		Metrics: h.m,
+		Log:     logger,
+		// 本番と同じ KeyRing: 静的なキー（環境変数）+ DB発行キー（api_keys テーブル）。
+		Evaluator: httpx.NewKeyRing(httpx.NewKeySet([]string{evaluatorKey}),
+			func(ctx context.Context) ([][]byte, error) { return h.st.ActiveAPIKeyHashes(ctx, store.KindEvaluator) },
+			httpx.DefaultKeyRingTTL),
+		Approver: httpx.NewKeyRing(httpx.NewKeySet([]string{approverKey}),
+			func(ctx context.Context) ([][]byte, error) { return h.st.ActiveAPIKeyHashes(ctx, store.KindApprover) },
+			httpx.DefaultKeyRingTTL),
+		Admin:           httpx.NewKeySet(h.adminKeys),
 		ApproverLabels:  h.labels,
 		RateLimitRPS:    h.rate,
 		EvaluateTimeout: 1500 * time.Millisecond,

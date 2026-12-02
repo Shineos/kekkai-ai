@@ -78,6 +78,7 @@ Slackに承認待ちを通知する場合は、起動する前に `SLACK_WEBHOOK
 | --- | --- | --- |
 | `KEKKAI_EVALUATOR_KEYS` | なし | 審査用APIキー。カンマ区切りで複数指定できます |
 | `KEKKAI_APPROVER_KEYS` | なし | 承認用APIキー。カンマ区切りで複数指定できます |
+| `KEKKAI_ADMIN_KEYS` | なし | 管理者APIキー（キーの発行・失効に使う）。カンマ区切りで複数指定できます。**未設定のときはキー管理APIが無効**（常に403）。発行したキーは管理画面の「キー管理」タブからも扱えます |
 | `KEKKAI_LISTEN_ADDR` | `:8080` | 待受アドレス |
 | `KEKKAI_POLICY_PATH` | `/app/guard_policy.yaml` | ポリシーファイルのパス |
 | `KEKKAI_DB_PATH` | `/data/kekkai.db` | SQLiteファイルのパス |

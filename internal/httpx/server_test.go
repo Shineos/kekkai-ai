@@ -42,8 +42,9 @@ func newGate(rps float64) (*Gate, *stubMetrics, *syncBuffer) {
 	m := &stubMetrics{}
 	log := slog.New(slog.NewJSONHandler(buf, nil))
 	return &Gate{
-		Evaluator: NewKeySet([]string{testKey}), Approver: NewKeySet([]string{"approver-key-0123456789abcdef0123456789abcdef"}),
-		Limiter: NewRateLimiter(rps), Log: log, Metrics: m,
+		Evaluator: NewKeyRing(NewKeySet([]string{testKey}), nil, 0),
+		Approver:  NewKeyRing(NewKeySet([]string{"approver-key-0123456789abcdef0123456789abcdef"}), nil, 0),
+		Limiter:   NewRateLimiter(rps), Log: log, Metrics: m,
 	}, m, buf
 }
 

@@ -7,6 +7,15 @@ and versions follow [SemVer](https://semver.org/).
 ## Unreleased
 
 ### Added
+- **API key issuance with an admin role** — set `KEKKAI_ADMIN_KEYS` (comma-separated) to
+  enable key management. Admins can issue evaluator / approver keys with labels
+  (`POST /v1/admin/keys`), list them, and revoke them instantly
+  (`POST /v1/admin/keys/{key_id}/revoke`), from the admin UI (new "Keys" tab) or the API.
+  Plaintext keys are returned exactly once; the database stores only SHA-256 hashes and
+  issuance / revocation are written to the hash-chained audit log (`key.issued` /
+  `key.revoked`). Env-configured keys keep working unchanged, and issued keys can never
+  call the admin API (no privilege escalation). When `KEKKAI_ADMIN_KEYS` is unset the
+  feature is disabled and existing behavior is unchanged.
 - **MCP gateway** — `kekkai mcp-gateway -- <target command...>` sits between
   MCP clients (Claude Code / Desktop) and MCP servers and reviews every
   `tools/call` through Kekkai-AI: ALLOW passes through, BLOCK returns an
