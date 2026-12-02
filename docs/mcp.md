@@ -19,11 +19,31 @@ kekkai mcp-gateway ── 審査 ──> Kekkai-AI（別プロセス、オンプ
 
 ## 使い方
 
-前提: Kekkai-AI サーバーが動いていること（`docker compose up -d --wait` など）。
+前提:
+
+1. Kekkai-AI サーバーが動いていること（`docker compose up -d --wait` など）
+2. **`kekkai` コマンド（mcp-gateway が含まれる版）をクライアント側に導入**:
+
+   ```bash
+   # mcp-gateway は v0.3.0 以降に含まれます。
+   # タグが古い（v0.1.x）と「知らないコマンドです: mcp-gateway」になります。
+   go install github.com/Shineos/kekkai-ai/cmd/kekkai@latest
+   ```
+
+   （v0.3.0 タグが無い間は `@main` か、リポジトリをビルドしてください）
+
+必須なのは `--kekkai-url`（既定値あり）と `--` 以降の対象コマンドだけです。まずは最小の形:
 
 ```bash
 export KEKKAI_EVALUATOR_KEY=ek_xxx   # argv は ps で見えるため、キーは環境変数を推奨
 
+# Kekkai サーバーが同じホスト（既定の http://127.0.0.1:8080）で動いている場合:
+kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
+```
+
+フラグをすべて指定する例（遠隔の MCP サーバーを守るときは、[例2](#例2-遠隔ホスト上の-mcp-サーバーを守る推奨クライアントの設定は1行) の1行形が推奨です）:
+
+```bash
 kekkai mcp-gateway \
   --kekkai-url http://127.0.0.1:8080 \
   --review-timeout-ms 30000 \
@@ -32,6 +52,8 @@ kekkai mcp-gateway \
   --metrics-listen 127.0.0.1:9091 \
   -- npx -y @modelcontextprotocol/server-filesystem /tmp
 ```
+
+`--kekkai-url` は、**このコマンドを実行するホストから届く Kekkai サーバーのアドレス**を指定します（上の例は Kekkai サーバーが同一ホストで動いている場合の既定値）。
 
 Claude Code から使う（`claude mcp add` 相当の設定）:
 
