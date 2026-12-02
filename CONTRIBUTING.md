@@ -27,6 +27,13 @@ Requests to add built-in detections (new PII types, new tool-check presets) are 
 5. Documentation is written in Japanese; keep it consistent with the existing tone.
 6. Contributions are licensed under the MIT License, same as the project.
 
+## Branching and workflow
+
+- All changes land on `main` through pull requests — direct pushes to `main` are blocked by branch protection.
+- Create a branch from `main` (`git switch -c feat/<topic>`, `fix/<topic>`, or `docs/<topic>`), open a PR, and wait for CI (`Go build / vet / test`, `golangci-lint`, `Admin UI build`) to pass before merging.
+- External contributors: fork the repository, create the branch on your fork, and open a PR against `main`.
+- Merges are squashed (one commit per PR) and branches are deleted automatically after merge.
+
 ## Compatibility rules
 
 - Deterministic checks and their rule IDs are a stable contract: verdicts must stay explainable by rule ID and reason string.

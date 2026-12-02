@@ -1,0 +1,3 @@
+# Default owner for all files. Reviewers are auto-requested when require_code_owner_reviews
+# is enabled on the main branch protection rule.
+* @GuangxiZheng
