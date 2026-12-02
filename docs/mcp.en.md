@@ -40,8 +40,10 @@ Using it from Claude Code (the `claude mcp add` equivalent):
 {
   "mcpServers": {
     "filesystem": {
+      "type": "stdio",
       "command": "kekkai",
-      "args": ["mcp-gateway", "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/tmp"]
+      "args": ["mcp-gateway", "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/tmp"],
+      "env": { "KEKKAI_EVALUATOR_KEY": "ek_xxx" }
     }
   }
 }
