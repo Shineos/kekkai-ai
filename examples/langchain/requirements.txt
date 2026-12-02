@@ -1,3 +1,3 @@
-# kekkai-ai は PyPI 公開後にこの行を有効化する（現時点では未公開のため README の手順でリポジトリから入れる）
-# kekkai-ai==0.1.0
+# kekkai-ai は PyPI で公開済み。開発版を試すときはリポジトリから: pip install -e ../../sdk/python
+kekkai-ai>=0.1.0
 langchain-core>=0.3

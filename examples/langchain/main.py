@@ -13,8 +13,7 @@ HUMAN_REVIEW の扱い:
 準備（詳しくは README.md）:
 
     docker compose up -d --wait        # コア構成で起動
-    pip install -r requirements.txt
-    pip install -e ../../sdk/python    # PyPI 公開前はリポジトリから
+    pip install -r requirements.txt    # kekkai-ai は PyPI から入る
     export KEKKAI_EVALUATOR_KEY=ek_xxx
 
     python main.py
