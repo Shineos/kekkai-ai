@@ -8,8 +8,7 @@ Kekkai-AI の審査を LangChain の鎖（LCEL）に差し込む最小例です�
 ```bash
 docker compose up -d --wait        # コア構成で Kekkai-AI を起動（モデルDLなし）
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-pip install -e ../../sdk/python    # kekkai-ai は PyPI 公開前のためリポジトリから入れる
+pip install -r requirements.txt    # kekkai-ai は PyPI から入る（開発版は pip install -e ../../sdk/python）
 export KEKKAI_EVALUATOR_KEY=ek_xxx
 python main.py
 ```
