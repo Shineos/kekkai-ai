@@ -16,11 +16,14 @@ here matters to you.
   approve / cancel ([sdk/python](sdk/python))
 - **LangChain integration example** — pre/post-LLM gates that hold execution
   until a human approves ([examples/langchain](examples/langchain))
+- **MCP gateway** — `kekkai mcp-gateway` reviews every `tools/call` in front of
+  MCP servers and holds calls for human approval
+  ([docs/mcp.md](docs/mcp.md) / [docs/mcp.en.md](docs/mcp.en.md))
 
 ## Next
 
-- **MCP (Model Context Protocol) support** — expose the guardrail as an MCP
-  server and/or run as a filtering proxy in front of MCP tool calls
+- **MCP over streamable HTTP** — the gateway currently speaks stdio; remote MCP
+  servers over HTTP come next
 - **Framework integration examples** — LangGraph / Dify
 
 ## Considering

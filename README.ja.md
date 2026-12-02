@@ -215,6 +215,15 @@ v = kk.evaluate("post_llm", tool_calls=[{"id": "call_1", "name": "send_email", "
 # v.decision は "ALLOW" / "BLOCK" / "HUMAN_REVIEW" — 実行の制御はアプリ側が行う
 ```
 
+**MCP クライアント（Claude Code / Desktop など）からは**、同梱のゲートウェイがすべての
+`tools/call` を MCP サーバーに届く前に審査し、人の承認が必要な呼び出しは承認されるまで保留します
+— [kekkai mcp-gateway](docs/mcp.md):
+
+```bash
+export KEKKAI_EVALUATOR_KEY=ek_xxx
+kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
+```
+
 他言語からは REST API を直接呼び出します:
 
 ```python

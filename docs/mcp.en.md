@@ -1,0 +1,107 @@
+# MCP gateway (tools/call review proxy)
+
+Kekkai-AI ships a gateway that sits between an MCP (Model Context Protocol)
+client and an MCP server and **reviews every `tools/call` through Kekkai-AI
+before forwarding it**. `tools/list`, `resources/*` and `prompts/*` pass
+through untouched.
+
+```text
+MCP client (Claude Code / Desktop, ...)
+      │ stdio
+      ▼
+kekkai mcp-gateway ── review ──> Kekkai-AI (separate process, fully on-prem)
+      │ forward                     ▲ ALLOW / BLOCK / HUMAN_REVIEW
+      ▼                             └ HUMAN_REVIEW holds the call until a human decides
+target MCP server (child process)
+```
+
+The Kekkai-AI principle is unchanged — it only returns verdicts. **Enforcement
+(not forwarding) happens in this gateway.**
+
+## Usage
+
+Prerequisite: a running Kekkai-AI server (`docker compose up -d --wait`).
+
+```bash
+export KEKKAI_EVALUATOR_KEY=ek_xxx   # prefer the env var; argv is visible via ps
+
+kekkai mcp-gateway \
+  --kekkai-url http://127.0.0.1:8080 \
+  --review-timeout-ms 30000 \
+  --max-message-bytes 262144 \
+  --max-concurrent-holds 32 \
+  --metrics-listen 127.0.0.1:9091 \
+  -- npx -y @modelcontextprotocol/server-filesystem /tmp
+```
+
+Using it from Claude Code (the `claude mcp add` equivalent):
+
+```json
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "kekkai",
+      "args": ["mcp-gateway", "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/tmp"]
+    }
+  }
+}
+```
+
+### Flags
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--kekkai-url` | `http://127.0.0.1:8080` | Review API URL (http/https, no query or credentials) |
+| `--kekkai-evaluator-key` | (none) | Evaluator key. **Falls back to the `KEKKAI_EVALUATOR_KEY` env var**; prefer the env var in production |
+| `--review-timeout-ms` | 30000 | How long a HUMAN_REVIEW call is held. On timeout the call is refused (fail-closed) |
+| `--evaluate-timeout-ms` | 5000 | Per-request review API timeout. Unreachable, non-2xx and timeouts are all refused |
+| `--max-message-bytes` | 262144 | Per-message size limit; oversized messages get a JSON-RPC error |
+| `--max-concurrent-holds` | 32 | Cap on concurrently held calls; excess is refused immediately |
+| `--metrics-listen` | (off) | Address for `/metrics`. **Loopback only** (no auth) |
+
+## Behavior per verdict
+
+| Verdict | Gateway behavior |
+| --- | --- |
+| ALLOW | Forwarded to the target MCP server; the response is passed back |
+| BLOCK | Not forwarded. The tool result is `Blocked by Kekkai-AI: <rule ID>` (`isError: true`, `kekkai_blocked: true`) |
+| HUMAN_REVIEW | A review record is created and **the call is held until a human decides** via the admin UI `/admin/` or Slack approve buttons. Approve → forwarded; reject / cancel / expiry / timeout → refused without forwarding |
+
+- Unreachable server, rate limiting, other non-2xx responses and review
+  timeouts are **all fail-closed** (never forwarded).
+- Every path that abandons a hold (timeout, shutdown, cancellation, child
+  process death) cancels the review record, so no approval is left pending for
+  a request that will never run.
+- After approval, the gateway verifies the recorded `request_hash` matches the
+  held request before forwarding.
+
+## Policy guidance for gateway users (important)
+
+The bundled policy sets `unknown_tool: review`. **Left as-is, every
+`tools/call` for tools not in the policy becomes a HUMAN_REVIEW (a 30-second
+hold by default), which makes the agent unusable** and floods approvers with
+pending reviews and notifications (the "approver fatigue" in the threat model).
+
+- To explore tools interactively: shorten `--review-timeout-ms`, or set
+  `unknown_tool: allow` and define the important tools explicitly.
+- To require human approval in production: configure the Slack integration and
+  define the tools you want reviewed explicitly (the `tools:` section and
+  [docs/policy-configuration.en.md](policy-configuration.en.md)).
+- For production agent paths, consider **opaque blocking** (do not show rule
+  IDs to the LLM) so it cannot learn to evade detections. Planned for a future
+  release.
+
+## Not reviewed (important)
+
+- **`resources/*` and `prompts/*` are not reviewed.** Some MCP servers expose
+  the same capabilities through resources, which makes them a **bypass path**.
+  Design your policy and resource exposure together (threat model T20).
+- Tool execution **results** are not reviewed (out of scope for v1).
+
+## Metrics
+
+Only when `--metrics-listen` is set, Prometheus-format metrics are published at
+`http://<addr>/metrics` (loopback only, no auth):
+
+- `kekkai_mcp_calls_total{result="allowed|blocked|held|hold_timeout|cancelled|unreachable|error"}`
+- `kekkai_mcp_hold_seconds` (hold duration)

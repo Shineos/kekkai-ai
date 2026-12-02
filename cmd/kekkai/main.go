@@ -61,7 +61,7 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Getenv, log, os.Stdout))
 }
 
-const usage = "使い方: kekkai [serve] | kekkai audit verify [--db <パス>] | kekkai notify preview|test [--policy <パス>] | kekkai probe readyz|healthz"
+const usage = "使い方: kekkai [serve] | kekkai audit verify [--db <パス>] | kekkai notify preview|test [--policy <パス>] | kekkai probe readyz|healthz | kekkai mcp-gateway [フラグ...] -- <コマンド...>"
 
 // run は、サブコマンドに応じて処理し、終了コードを返す。
 func run(args []string, getenv func(string) string, log *slog.Logger, stdout io.Writer) int {
@@ -104,6 +104,8 @@ func run(args []string, getenv func(string) string, log *slog.Logger, stdout io.
 			return 1
 		}
 		return 0
+	case "mcp-gateway":
+		return mcpGatewayCommand(args)
 	case "help", "-h", "--help":
 		fmt.Fprintln(stdout, usage)
 		return 0
