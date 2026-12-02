@@ -65,9 +65,19 @@ func TestE2ESlackNotifyViaProxy(t *testing.T) {
 	if slack.OtherRequests() != 0 {
 		t.Errorf("プロキシに CONNECT 以外のリクエストが届いています: %d", slack.OtherRequests())
 	}
-	metrics := s.request(http.MethodGet, "/metrics", s.evaluator, "")
-	if m := string(metrics.body); !strings.Contains(m, `kekkai_notify_total{result="sent"} 1`) || !strings.Contains(m, "kekkai_reviews_pending 1") {
-		t.Errorf("メトリクスが違います: %s", m)
+	// 通知の到着とメトリクス計上の間には僅かな差がある（送信の応答を処理してから計上する）。
+	// 到着の直後に 1 回だけ読むと CI の高負荷時に取りこぼすため、締め切りまで出現を待つ。
+	var metrics string
+	deadline = time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		metrics = string(s.request(http.MethodGet, "/metrics", s.evaluator, "").body)
+		if strings.Contains(metrics, `kekkai_notify_total{result="sent"} 1`) && strings.Contains(metrics, "kekkai_reviews_pending 1") {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !strings.Contains(metrics, `kekkai_notify_total{result="sent"} 1`) || !strings.Contains(metrics, "kekkai_reviews_pending 1") {
+		t.Errorf("メトリクスが違います: %s", metrics)
 	}
 	if out, code := runAuditVerify(t, db); code != 0 || !strings.Contains(out, "OK: 監査ログ") {
 		t.Errorf("監査ログの検証: %d %s", code, out)

@@ -31,6 +31,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      - name: Check the SDK version is not already on PyPI
+        run: |
+          VERSION=$(python -c "import tomllib; print(tomllib.load(open('sdk/python/pyproject.toml','rb'))['project']['version'])")
+          PUBLISHED=$(curl -sf https://pypi.org/pypi/kekkai-ai/json | python -c "import sys,json; print(json.load(sys.stdin)['info']['version'])" || echo "")
+          if [ "$VERSION" = "$PUBLISHED" ]; then
+            echo "::error::kekkai-ai $VERSION is already on PyPI. Bump 'version' in sdk/python/pyproject.toml before publishing."
+            exit 1
+          fi
+          echo "SDK version: $VERSION (already on PyPI: ${PUBLISHED:-none})"
       - name: Build
         run: |
           pip install build
@@ -54,6 +63,7 @@ jobs:
           name: dist
           path: dist
       - name: Publish
-        uses: pypa/gh-action-pypi-publish@release/v1
+        # release/v1 をコミット SHA にピン留め（可動タグを信用しない供給網の慣行）。
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
         with:
           packages-dir: dist/

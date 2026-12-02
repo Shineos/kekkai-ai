@@ -7,6 +7,14 @@
 pip install kekkai-ai
 ```
 
+## バージョニング
+
+SDK は PyPI 上で独立に SemVer でバージョニングします。サーバー本体の Git タグ
+（`v0.2.0` など）とは連動しません。公開は GitHub Release に紐づく
+`release-pypi.yml` ワークフロー（Trusted Publishing）が行い、公開前に
+`sdk/python/pyproject.toml` の `version` を上げておく必要があります
+（未上げのままでも、ワークフローの事前チェックが PyPI の重複を検出して止めます）。
+
 ## 使い方
 
 ```python
