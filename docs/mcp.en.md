@@ -20,11 +20,32 @@ The Kekkai-AI principle is unchanged — it only returns verdicts. **Enforcement
 
 ## Usage
 
-Prerequisite: a running Kekkai-AI server (`docker compose up -d --wait`).
+Prerequisites:
+
+1. A running Kekkai-AI server (`docker compose up -d --wait`)
+2. **The `kekkai` command on the client machine** (the build that includes mcp-gateway):
+
+   ```bash
+   # mcp-gateway ships in v0.3.0 and later.
+   # Older tags fail with: unknown command: mcp-gateway
+   go install github.com/Shineos/kekkai-ai/cmd/kekkai@latest
+   ```
+
+   (Until the v0.3.0 tag exists, use `@main` or build from the repository.)
+
+Only `--kekkai-url` (it has a default) and the target command after `--` are required.
+The minimal form first:
 
 ```bash
 export KEKKAI_EVALUATOR_KEY=ek_xxx   # prefer the env var; argv is visible via ps
 
+# When the Kekkai server runs on the same host (the default http://127.0.0.1:8080):
+kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
+```
+
+Full-flag example (for a remote MCP server, the [one-line setup](#example-2-guarding-an-mcp-server-on-a-remote-host-recommended--the-client-config-is-one-line) is recommended instead):
+
+```bash
 kekkai mcp-gateway \
   --kekkai-url http://127.0.0.1:8080 \
   --review-timeout-ms 30000 \
@@ -33,6 +54,9 @@ kekkai mcp-gateway \
   --metrics-listen 127.0.0.1:9091 \
   -- npx -y @modelcontextprotocol/server-filesystem /tmp
 ```
+
+`--kekkai-url` is the address of the Kekkai server **reachable from the host where you
+run this command** (the value above is the default for a server on the same host).
 
 Using it from Claude Code (the `claude mcp add` equivalent):
 
