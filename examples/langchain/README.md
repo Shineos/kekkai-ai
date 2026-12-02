@@ -20,7 +20,28 @@ python main.py
 2. **post_llm**: LLM が出した `tool_calls`（デモでは `send_email`）を実行前に審査します。
 3. 判定はポリシー設定次第で ALLOW / BLOCK / HUMAN_REVIEW のいずれかになります。
    - BLOCK → `KekkaiBlocked` 例外で処理を止め、ルールIDを表示します。
-   - HUMAN_REVIEW → `review_id` を表示します（承認は管理 UI `/admin/` か SDK で）。
+   - HUMAN_REVIEW → `review_id` を表示し、**人が承認するまで待ちます**（既定 120 秒、
+     `KEKKAI_APPROVAL_TIMEOUT_S` で変更）。承認は管理 UI `/admin/`、Slack の承認ボタン、
+     または SDK の `approve()` で行えます。承認されれば処理を続行し、却下・取消・失効・
+     タイムアウトは `KekkaiBlocked` で実行を止めます。
+
+デモ中に別のターミナルから承認する例（SDK の場合）:
+
+```python
+from kekkai import Kekkai
+Kekkai("http://localhost:8080", approver_key="ak_xxx").approve(
+    "<review_id>", approver="taro", comment="ok"
+)
+```
+
+curl の場合:
+
+```bash
+curl -s -X POST http://localhost:8080/v1/reviews/<review_id>/approve \
+  -H "Authorization: Bearer $KEKKAI_APPROVER_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"approver": "taro"}'
+```
 
 ## 注意
 

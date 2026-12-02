@@ -5,20 +5,23 @@ shift with user feedback — please open a
 [discussion](https://github.com/Shineos/kekkai-ai/discussions) if something
 here matters to you.
 
-## Done (v0.1.x)
+## Done
 
 - Three-layer judgment pipeline (structural tool-call checks, Japanese PII
   patterns, optional semantic judgment addon)
 - Human-in-the-loop approvals via API and Slack approve/reject buttons
 - Embedded admin UI, hash-chained audit log
 - Core-only default startup; semantic addon as a compose profile
+- **Python client SDK** — zero-dependency sync client for evaluate / review /
+  approve / cancel ([sdk/python](sdk/python))
+- **LangChain integration example** — pre/post-LLM gates that hold execution
+  until a human approves ([examples/langchain](examples/langchain))
 
 ## Next
 
 - **MCP (Model Context Protocol) support** — expose the guardrail as an MCP
   server and/or run as a filtering proxy in front of MCP tool calls
-- **Python client SDK** — thin sync client for evaluate / review / approve
-- **Framework integration examples** — LangChain / LangGraph / Dify
+- **Framework integration examples** — LangGraph / Dify
 
 ## Considering
 

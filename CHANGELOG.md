@@ -4,6 +4,27 @@ All notable changes to Kekkai-AI are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [SemVer](https://semver.org/).
 
+## v0.2.0 — 2026-12-02
+
+### Added
+- **Python client SDK** (`sdk/python`) — zero-dependency synchronous client for
+  evaluate / review / approve / cancel. Unit-tested against a stub server and
+  verified end-to-end against the real server (evaluate → HUMAN_REVIEW →
+  list → approve → cancel).
+- **LangChain integration example** (`examples/langchain`) — guards user input
+  (pre_llm) and tool calls (post_llm) in an LCEL chain.
+- **CI** now runs the Python SDK unit tests on Python 3.10–3.13, and a
+  `release-pypi.yml` workflow publishes the SDK to PyPI via Trusted Publishing
+  (manual / on release; requires one-time Trusted Publisher registration on
+  PyPI).
+
+### Changed
+- **LangChain example now holds execution on HUMAN_REVIEW.** It polls
+  `GET /v1/reviews/{id}` until a human approves (default 120 s, configurable
+  with `KEKKAI_APPROVAL_TIMEOUT_S`); reject / cancel / expiry / timeout raise
+  `KekkaiBlocked` and stop execution. Previously the example continued to tool
+  execution while the review was still pending, which invited misuse.
+
 ## v0.1.1 — 2026-12-01
 
 ### Fixed

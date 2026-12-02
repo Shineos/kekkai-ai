@@ -1,5 +1,6 @@
 # CI for Kekkai-AI.
-# Go 側（build / vet / test -race / golangci-lint）と、管理画面（web/admin）のビルド確認を行う。
+# Go 側（build / vet / test -race / golangci-lint）、管理画面（web/admin）のビルド確認、
+# Python SDK（sdk/python）のユニットテストを行う。
 # テストは -race で実行する（race 検出器は CGO を要求する。pure-Go の modernc.org/sqlite は
 # CGO の有無で挙動が変わらない）。静的ビルド経路（Dockerfile と同じ CGO_ENABLED=0）は
 # Build ステップで確認する。
@@ -58,3 +59,20 @@ jobs:
           cd web/admin
           npm ci
           npm run build
+
+  python-sdk:
+    name: Python SDK tests
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: pip install -e 'sdk/python[dev]'
+      - name: Test
+        run: python -m pytest sdk/python/tests -v
