@@ -378,6 +378,14 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 	}
 
 	eng := engine.New(reg, engine.Options{SemanticBudget: cfg.LLMTimeout, Observer: m, RetryJudges: ad.retry})
+	// 認証は KeyRing: 静的なキー（環境変数）+ DB発行キー（api_keys テーブル。30秒のキャッシュ、
+	// 発行・失効のAPIが即時に無効化する）。DB発行キーは種別（evaluator / approver）ごとに読む。
+	evaluatorRing := httpx.NewKeyRing(httpx.NewKeySet(cfg.EvaluatorKeys),
+		func(ctx context.Context) ([][]byte, error) { return st.ActiveAPIKeyHashes(ctx, store.KindEvaluator) },
+		httpx.DefaultKeyRingTTL)
+	approverRing := httpx.NewKeyRing(httpx.NewKeySet(cfg.ApproverKeys),
+		func(ctx context.Context) ([][]byte, error) { return st.ActiveAPIKeyHashes(ctx, store.KindApprover) },
+		httpx.DefaultKeyRingTTL)
 	reviews := hitl.NewService(st, reg, log, m)
 	if cbNotifier != nil {
 		reviews.SetDecisionSink(cbNotifier.Enqueue)
@@ -400,8 +408,10 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 
 	srv := api.New(api.Options{
 		Engine: eng, Policy: pol, Store: st, Reviews: reviews, Audit: aud, Metrics: m, Log: log,
-		Evaluator:      httpx.NewKeySet(cfg.EvaluatorKeys),
-		Approver:       httpx.NewKeySet(cfg.ApproverKeys),
+		Evaluator: evaluatorRing,
+		Approver:  approverRing,
+		// 管理者キー（キーの発行・一覧・失効）。未設定なら管理API全体が 403（機能として無効）。
+		Admin:          httpx.NewKeySet(cfg.AdminKeys),
 		ApproverLabels: approverLabels,
 		RateLimitRPS:   cfg.RateLimitRPS,
 		// 審査ハンドラーの期限。意味判定のタイムアウトに、判定後の保存（承認レコードと監査イベントの
@@ -463,7 +473,7 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 	log.Info("kekkai を起動しました",
 		"addr", cfg.ListenAddr, "policy_version", pol.Version(), "semantic_addon", len(pingers) > 0,
 		"slack_notify", pol.Notify.Provider == "slack", "slack_proxy", httpx.ProxyAddress(proxy), "slack_buttons", buttons,
-		"approver_keys", len(cfg.ApproverKeys) > 0, "pid", os.Getpid())
+		"approver_keys", len(cfg.ApproverKeys) > 0, "admin_keys", len(cfg.AdminKeys) > 0, "pid", os.Getpid())
 
 	var serveErr error
 	select {

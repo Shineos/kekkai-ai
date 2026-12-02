@@ -4,7 +4,8 @@ import { Button, Card, StatusBadge, Toast, ToastType } from './components/ui';
 
 /* Kekkai-AI 軽量Web管理画面。
    認証: APIキーを sessionStorage に置き、同一オリジンの /v1/* を Authorization ヘッダーつきで呼ぶ。
-   権限はキーの種類で決まる（承認用キー=一覧・承認・却下、審査用キー=ダッシュボード・取り消し・監査ログ）。 */
+   権限はキーの種類で決まる（承認用キー=一覧・承認・却下、審査用キー=ダッシュボード・取り消し・監査ログ、
+   管理者キー=APIキーの発行・一覧・失効。管理者キーは KEKKAI_ADMIN_KEYS 未設定の環境では使えない）。 */
 
 // ---- 応答の型（docs/openapi.yaml と同じ形） ----
 type Summary = {
@@ -47,7 +48,10 @@ type AuditEvent = {
   hash: string;
 };
 
-type Session = { key: string; role: 'approver' | 'evaluator'; name: string };
+// Session の role は、審査・承認の権限（承認用キー / 審査用キー。どちらもできないキーは admin）。
+// admin は、キーの発行・一覧・失効（管理API）ができるか。1つのキーが両方の権限を持つこともある
+//（KEKKAI_ADMIN_KEYS と KEKKAI_APPROVER_KEYS に同じ値を設定した場合など）。
+type Session = { key: string; role: 'approver' | 'evaluator' | 'admin'; admin: boolean; name: string };
 
 // ---- 時刻の表示（API は UTC の RFC3339 で返す。画面では JST に変換して見せる） ----
 const jstFormatter = new Intl.DateTimeFormat('ja-JP', {
@@ -92,12 +96,19 @@ async function api(session: Session, method: string, path: string, body?: unknow
 }
 
 // キーの権限を確かめる。GET /v1/reviews は承認用キー専用のため、
-// 200 なら承認用キー、403 なら審査用キー（権限の種類を教えてくれる）、それ以外は無効。
-async function probe(key: string): Promise<Session['role']> {
+// 200 なら承認用キー、403 なら審査用キー（権限の種類を教えてくれる）。
+// どちらでもないキー（401）は、審査・承認に使えないキー（管理者キーの可能性があるため、ここでは落とさない）。
+// あとで GET /v1/admin/keys を試し、200 なら管理APIが使えるキーとする（403 は機能が無効か権限がない）。
+async function probe(key: string): Promise<{ role: Session['role']; admin: boolean }> {
   const resp = await fetch('/v1/reviews?limit=1', { headers: { Authorization: 'Bearer ' + key } });
-  if (resp.status === 200) return 'approver';
-  if (resp.status === 403) return 'evaluator';
-  throw new ApiError(resp.status, 'APIキーが一致しません。審査用キーか承認用キーを指定してください。');
+  let role: Session['role'] = 'admin';
+  if (resp.status === 200) role = 'approver';
+  else if (resp.status === 403) role = 'evaluator';
+  const admin = (await fetch('/v1/admin/keys', { headers: { Authorization: 'Bearer ' + key } })).status === 200;
+  if (role === 'admin' && !admin) {
+    throw new ApiError(resp.status, 'APIキーが一致しません。審査用キーか承認用キーか管理者キーを指定してください。');
+  }
+  return { role, admin };
 }
 
 // ---- 表示の小部品 ----
@@ -147,8 +158,8 @@ function Login({ onSignIn }: { onSignIn: (s: Session) => void }) {
     }
     setBusy(true);
     try {
-      const role = await probe(key.trim());
-      onSignIn({ key: key.trim(), role, name: name.trim() });
+      const { role, admin } = await probe(key.trim());
+      onSignIn({ key: key.trim(), role, admin, name: name.trim() });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'サインインできませんでした。');
     } finally {
@@ -177,7 +188,7 @@ function Login({ onSignIn }: { onSignIn: (s: Session) => void }) {
             required
             value={key}
             onChange={(e) => setKey(e.target.value)}
-            placeholder="KEKKAI_APPROVER_KEY または KEKKAI_API_KEY の値"
+            placeholder="審査用・承認用・管理者のAPIキー"
             className="h-10 rounded-button border border-border-default bg-card px-3 text-md text-text-primary placeholder:text-text-tertiary focus:outline-none focus:ring-2 focus:ring-border-focus"
           />
           <label htmlFor="login-name" className="text-base text-text-secondary">
@@ -973,9 +984,207 @@ function DetailModal({
   );
 }
 
+// ---- APIキー（管理APIが使えるキーだけに見える画面） ----
+
+type APIKeyEntry = {
+  key_id: string;
+  kind: 'evaluator' | 'approver';
+  label: string;
+  key_prefix: string;
+  created_by: string;
+  created_at: string;
+  revoked_at?: string | null;
+};
+
+const KIND_LABEL: Record<string, string> = { evaluator: '審査用', approver: '承認用' };
+
+function KeysView({
+  session,
+  refreshKey,
+  onRefresh,
+  onToast
+}: {
+  session: Session;
+  refreshKey: number;
+  onRefresh: () => void;
+  onToast: (type: ToastType, title: string, description?: string) => void;
+}) {
+  const [keys, setKeys] = React.useState<APIKeyEntry[] | null>(null);
+  const [error, setError] = React.useState('');
+  const [kind, setKind] = React.useState<'evaluator' | 'approver'>('evaluator');
+  const [label, setLabel] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  // 発行したキーの平文。発行時の1回だけ表示する（閉じたら二度と現れない。以後は prefix のみ）。
+  const [issued, setIssued] = React.useState<{ key: string; kind: string } | null>(null);
+  const [copied, setCopied] = React.useState(false);
+
+  React.useEffect(() => {
+    let alive = true;
+    setError('');
+    api(session, 'GET', '/v1/admin/keys')
+      .then((d) => {
+        if (alive) setKeys((d as { keys?: APIKeyEntry[] }).keys ?? []);
+      })
+      .catch((e) => {
+        if (alive && (e as ApiError).status !== 401) setError(e.message);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [session, refreshKey]);
+
+  const issue = async () => {
+    const value = label.trim();
+    if (!value) return;
+    setBusy(true);
+    try {
+      const d = (await api(session, 'POST', '/v1/admin/keys', { kind, label: value })) as { key: string; kind: string };
+      setIssued({ key: d.key, kind: d.kind });
+      setCopied(false);
+      setLabel('');
+      onRefresh();
+      onToast('success', 'APIキーを発行しました', '全文は一度しか表示されません。今すぐ保管してください。');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '発行できませんでした。');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const revoke = async (keyID: string) => {
+    try {
+      await api(session, 'POST', '/v1/admin/keys/' + encodeURIComponent(keyID) + '/revoke', {});
+      onRefresh();
+      onToast('success', 'APIキーを失効しました', 'このキーでの認証はすぐにできなくなります。');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '失効できませんでした。');
+    }
+  };
+
+  const copy = async () => {
+    if (!issued) return;
+    try {
+      await navigator.clipboard.writeText(issued.key);
+      setCopied(true);
+    } catch {
+      onToast('warning', 'コピーできませんでした', 'キーの文字列を選択して、手動でコピーしてください。');
+    }
+  };
+
+  if (error) {
+    return (
+      <div className="rounded-card bg-error-bg px-4 py-3 text-md text-error" role="alert">
+        {error}
+      </div>
+    );
+  }
+  return (
+    <>
+      {issued && (
+        <Card className="mb-3">
+          <h3 className="mb-1 text-lg font-semibold text-text-primary">キーを発行しました（{KIND_LABEL[issued.kind] ?? issued.kind}）</h3>
+          <p className="mb-2 text-base text-text-secondary">
+            この画面を閉じると二度と表示されません。今すぐコピーして、安全な場所に保管してください。
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <code className="min-w-0 flex-1 break-all rounded-button bg-hover px-3 py-2 font-mono text-md">{issued.key}</code>
+            <Button variant="secondary" onClick={copy}>
+              コピー
+            </Button>
+            <Button onClick={() => setIssued(null)}>閉じる</Button>
+          </div>
+          {copied && <p className="mt-2 text-sm text-success">コピーしました。</p>}
+        </Card>
+      )}
+      <Card title="新しいキーを発行" className="mb-3">
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="keys-kind" className="text-base text-text-secondary">種別</label>
+            <select
+              id="keys-kind"
+              value={kind}
+              onChange={(e) => setKind(e.target.value as 'evaluator' | 'approver')}
+              className="h-10 rounded-button border border-border-default bg-card px-2 text-md text-text-primary"
+            >
+              <option value="evaluator">審査用（ek_）</option>
+              <option value="approver">承認用（ak_）</option>
+            </select>
+          </div>
+          <div className="flex min-w-[220px] flex-1 flex-col gap-1">
+            <label htmlFor="keys-label" className="text-base text-text-secondary">ラベル（何に使うキーか）</label>
+            <input
+              id="keys-label"
+              type="text"
+              autoComplete="off"
+              maxLength={100}
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder="例: MCPゲートウェイ用"
+              className="h-10 rounded-button border border-border-default bg-card px-3 text-md text-text-primary placeholder:text-text-tertiary focus:outline-none focus:ring-2 focus:ring-border-focus"
+            />
+          </div>
+          <Button disabled={busy || !label.trim()} onClick={issue}>
+            発行
+          </Button>
+        </div>
+        <p className="mt-2 text-sm text-text-tertiary">
+          キーの全文はデータベースに保存されません（ハッシュだけを保存します）。発行時の1回しか表示できないため、失くしたときは失効して新しいキーを発行してください。
+        </p>
+      </Card>
+      <Card className="!p-0 overflow-hidden">
+        <table className="w-full border-collapse">
+          <thead>
+            <tr className="bg-table-header text-left text-base font-semibold text-text-secondary">
+              <th className="border-b border-border-default px-3.5 py-2.5">種別</th>
+              <th className="border-b border-border-default px-3.5 py-2.5">ラベル</th>
+              <th className="border-b border-border-default px-3.5 py-2.5">キー（先頭）</th>
+              <th className="border-b border-border-default px-3.5 py-2.5">作成日時</th>
+              <th className="border-b border-border-default px-3.5 py-2.5">状態</th>
+              <th className="border-b border-border-default px-3.5 py-2.5" />
+            </tr>
+          </thead>
+          <tbody>
+            {(keys ?? []).map((k) => (
+              <tr key={k.key_id} className="h-12 hover:bg-background">
+                <td className="border-b border-border-light px-3.5 py-2.5 align-top">{KIND_LABEL[k.kind] ?? k.kind}</td>
+                <td className="border-b border-border-light px-3.5 py-2.5 align-top">{k.label}</td>
+                <td className="border-b border-border-light px-3.5 py-2.5 font-mono text-sm align-top">{k.key_prefix}…</td>
+                <td className="border-b border-border-light px-3.5 py-2.5 text-sm text-text-tertiary align-top">{fmtJST(k.created_at)}</td>
+                <td className="border-b border-border-light px-3.5 py-2.5 align-top">
+                  {k.revoked_at ? (
+                    <span className="text-sm text-text-tertiary">失効済み（{fmtJST(k.revoked_at)}）</span>
+                  ) : (
+                    <StatusBadge status="success" label="有効" />
+                  )}
+                </td>
+                <td className="border-b border-border-light px-3.5 py-2.5 text-right align-top">
+                  {!k.revoked_at && (
+                    <Button variant="danger" className="!h-8 px-3 text-base" onClick={() => revoke(k.key_id)}>
+                      失効
+                    </Button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {keys !== null && keys.length === 0 && (
+          <div className="p-12 text-center text-md text-text-tertiary">発行したキーはまだありません。</div>
+        )}
+        {keys === null && (
+          <div className="flex flex-col gap-2.5 p-4">
+            <span className="h-7 rounded-button bg-hover" />
+            <span className="h-7 rounded-button bg-hover" />
+          </div>
+        )}
+      </Card>
+    </>
+  );
+}
+
 // ---- アプリ本体 ----
 
-const VIEW_TITLES: Record<string, string> = { dashboard: 'ダッシュボード', pending: '承認待ち', history: '履歴', evaluations: '判定一覧', audit: '監査ログ' };
+const VIEW_TITLES: Record<string, string> = { dashboard: 'ダッシュボード', pending: '承認待ち', history: '履歴', evaluations: '判定一覧', audit: '監査ログ', keys: 'APIキー' };
 
 function sessionFromStorage(): Session | null {
   try {
@@ -985,6 +1194,11 @@ function sessionFromStorage(): Session | null {
     /* 壊れていたらログインからやり直す */
   }
   return null;
+}
+
+// roleLabel は、キーの権限の表示名。
+function roleLabel(s: Session): string {
+  return s.role === 'approver' ? '承認用キー' : s.role === 'evaluator' ? '審査用キー' : '管理者キー';
 }
 
 export function App() {
@@ -1009,7 +1223,7 @@ export function App() {
   const refresh = () => setRefreshKey((k) => k + 1);
 
   // システム状態（フッター左）と、集計（ダッシュボードとサイドバーの承認待ちバッジ）。
-  // 集計は 15 秒ごとに更新する。
+  // 集計は 15 秒ごとに更新する。管理者キーだけのセッションは集計を読めないため、読みに行かない。
   React.useEffect(() => {
     if (!session) return;
     fetch('/readyz')
@@ -1022,6 +1236,7 @@ export function App() {
         setSystemOk(false);
         setSystemStatus('応答なし');
       });
+    if (session.role === 'admin') return;
     const loadSummary = () => {
       api(session, 'GET', '/v1/summary')
         .then((d) => {
@@ -1045,6 +1260,11 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
+  // 管理者キーだけのセッションは、審査・承認のデータを読めないため、キー管理の画面だけを出す。
+  React.useEffect(() => {
+    if (session?.role === 'admin' && view !== 'keys') setView('keys');
+  }, [session, view]);
+
   const signOut = () => {
     sessionStorage.removeItem('kekkai-admin');
     setSession(null);
@@ -1056,26 +1276,32 @@ export function App() {
         onSignIn={(s) => {
           sessionStorage.setItem('kekkai-admin', JSON.stringify(s));
           setSession(s);
-          setView('dashboard');
-          toast('success', 'サインインしました', s.role === 'approver' ? '承認用キー' : '審査用キー');
+          setView(s.role === 'admin' ? 'keys' : 'dashboard');
+          toast('success', 'サインインしました', roleLabel(s));
         }}
       />
     );
   }
 
-  const navItems: NavItem[] = [
-    { key: 'dashboard', label: 'ダッシュボード', active: view === 'dashboard' },
-    { key: 'pending', label: '承認待ち', active: view === 'pending', count: pendingCount ?? 0 },
-    { key: 'history', label: '履歴', active: view === 'history' },
-    { key: 'evaluations', label: '判定一覧', active: view === 'evaluations' },
-    { key: 'audit', label: '監査ログ', active: view === 'audit' }
-  ];
+  const isAdminOnly = session.role === 'admin';
+  const keysNav: NavItem = { key: 'keys', label: 'APIキー', active: view === 'keys' };
+  const navItems: NavItem[] = isAdminOnly
+    ? [keysNav]
+    : [
+        { key: 'dashboard', label: 'ダッシュボード', active: view === 'dashboard' },
+        { key: 'pending', label: '承認待ち', active: view === 'pending', count: pendingCount ?? 0 },
+        { key: 'history', label: '履歴', active: view === 'history' },
+        { key: 'evaluations', label: '判定一覧', active: view === 'evaluations' },
+        { key: 'audit', label: '監査ログ', active: view === 'audit' },
+        // 管理APIが使えるキーでのみ出す（KEKKAI_ADMIN_KEYS 未設定の環境では 403 になるため出さない）。
+        ...(session.admin ? [keysNav] : [])
+      ];
 
   return (
     <AppLayout
       screenTitle={VIEW_TITLES[view] ?? view}
       navItems={navItems}
-      user={{ name: session.name || (session.role === 'approver' ? '承認者' : '運用者'), role: session.role === 'approver' ? '承認用キー' : '審査用キー' }}
+      user={{ name: session.name || (session.role === 'approver' ? '承認者' : '運用者'), role: roleLabel(session) }}
       systemStatus={systemStatus}
       systemOk={systemOk}
       onSignOut={signOut}
@@ -1116,7 +1342,16 @@ export function App() {
             <EvaluationsView session={session} refreshKey={refreshKey} />
           </>
         )}
-        {view !== 'dashboard' && view !== 'pending' && view !== 'history' && view !== 'evaluations' && view !== 'audit' && (
+        {view === 'keys' && (
+          <>
+            <h1 className="mb-2 text-2xl font-semibold text-text-primary">APIキー</h1>
+            <p className="mb-4 text-base text-text-secondary">
+              審査・承認に使うAPIキーを発行・失効します。発行と失効は監査ログに記録され、キーの全文は一度しか表示されません。
+            </p>
+            <KeysView session={session} refreshKey={refreshKey} onRefresh={refresh} onToast={toast} />
+          </>
+        )}
+        {view !== 'dashboard' && view !== 'pending' && view !== 'history' && view !== 'evaluations' && view !== 'audit' && view !== 'keys' && (
           <Dashboard snap={summary} error={summaryError} onReload={refresh} />
         )}
       </div>

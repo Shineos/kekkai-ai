@@ -27,6 +27,10 @@ components:
       type: http
       scheme: bearer
       description: 承認用APIキー
+    bearerAdmin:
+      type: http
+      scheme: bearer
+      description: 管理者APIキー（KEKKAI_ADMIN_KEYS で設定。キーの発行・失効に使う）
   responses:
     Error:
       description: エラー
@@ -41,6 +45,39 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    IssuedApiKey:
+      type: object
+      required: [key_id, kind, label, key, key_prefix, created_at]
+      properties:
+        key_id: { type: string, description: キーの識別子（"key_" + 32桁の16進数） }
+        kind: { type: string, enum: [evaluator, approver] }
+        label: { type: string }
+        key: { type: string, description: 平文のキー。発行の応答でのみ返り、再表示はできない }
+        key_prefix: { type: string, description: 平文の先頭8桁（一覧表示用） }
+        created_at: { type: string }
+    AdminKeysResponse:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items:
+            type: object
+            required: [key_id, kind, label, key_prefix, created_by, created_at]
+            properties:
+              key_id: { type: string }
+              kind: { type: string, enum: [evaluator, approver] }
+              label: { type: string }
+              key_prefix: { type: string, description: 平文の先頭8桁。平文そのものは含まない }
+              created_by: { type: string, description: 発行した管理者キーの指紋 }
+              created_at: { type: string }
+              revoked_at: { type: string, nullable: true }
+    RevokedKey:
+      type: object
+      required: [key_id, revoked_at]
+      properties:
+        key_id: { type: string }
+        revoked_at: { type: string }
     ErrorResponse:
       type: object
       required: [error]
@@ -612,6 +649,76 @@ paths:
         '400':
           $ref: '#/components/responses/Error'
         '401':
+          $ref: '#/components/responses/Error'
+  /v1/admin/keys:
+    post:
+      summary: APIキーを発行する（管理者）
+      description: |
+        審査用（evaluator）または承認用（approver）の API キーを新しく発行する。
+        平文のキーはこの応答に一度だけ現れる。サーバーには SHA-256 のハッシュだけを保存し、
+        発行したキーは環境変数の静的キーと同じ権限で使える（審査・承認）。
+        この API には KEKKAI_ADMIN_KEYS で設定した管理者キーが必要。未設定の環境では
+        常に 403 を返す（キー管理の機能は無効）。発行したキーでこの API を呼ぶことはできない
+        （権限昇格を防ぐため）。発行と失効は監査ログ（key.issued / key.revoked）に記録される。
+      security:
+        - bearerAdmin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, label]
+              properties:
+                kind: { type: string, enum: [evaluator, approver], description: 発行するキーの種別 }
+                label: { type: string, minLength: 1, maxLength: 100, description: 用途を示すラベル（一覧に表示される） }
+      responses:
+        '201':
+          description: 発行した（key は平文。この応答でのみ返る）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuedApiKey'
+        '400':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+    get:
+      summary: 発行済みキーの一覧（管理者）
+      description: 失効済みのキーも含めて返す。平文は含まない（先頭8桁の prefix のみ）。
+      security:
+        - bearerAdmin: []
+      responses:
+        '200':
+          description: 発行済みのキーの一覧
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminKeysResponse'
+        '403':
+          $ref: '#/components/responses/Error'
+  /v1/admin/keys/{key_id}/revoke:
+    post:
+      summary: APIキーを失効させる（管理者）
+      description: |
+        失効は即時に反映される（そのキーでの審査・承認は 401 になる）。
+        すでに失効済みのときも 200 を返す（冪等。監査ログは1回だけ書く）。
+      security:
+        - bearerAdmin: []
+      parameters:
+        - { name: key_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 失効した（またはすでに失効済み）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevokedKey'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
           $ref: '#/components/responses/Error'
   /metrics:
     get:

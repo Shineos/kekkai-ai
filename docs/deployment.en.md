@@ -80,6 +80,7 @@ The variables the `kekkai` container reads directly are as follows. Use them whe
 | --- | --- | --- |
 | `KEKKAI_EVALUATOR_KEYS` | none | Review API keys. Multiple can be specified, comma-separated |
 | `KEKKAI_APPROVER_KEYS` | none | Approval API keys. Multiple can be specified, comma-separated |
+| `KEKKAI_ADMIN_KEYS` | none | Admin API keys (used to issue and revoke keys). Multiple can be specified, comma-separated. **When unset, the key management API is disabled** (always 403). Issued keys are also managed from the "Keys" tab in the admin UI |
 | `KEKKAI_LISTEN_ADDR` | `:8080` | The listen address |
 | `KEKKAI_POLICY_PATH` | `/app/guard_policy.yaml` | Path to the policy file |
 | `KEKKAI_DB_PATH` | `/data/kekkai.db` | Path to the SQLite file |

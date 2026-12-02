@@ -19,6 +19,9 @@ here matters to you.
 - **MCP gateway** — `kekkai mcp-gateway` reviews every `tools/call` in front of
   MCP servers and holds calls for human approval
   ([docs/mcp.md](docs/mcp.md) / [docs/mcp.en.md](docs/mcp.en.md))
+- **API key issuance** — admin keys can issue / list / revoke evaluator and
+  approver keys with labels, from the admin UI or the API; revocation is
+  instant and every change is written to the audit log
 
 ## Next
 
@@ -31,7 +34,7 @@ here matters to you.
 - Microsoft Teams approval notifications
 - PII detection beyond Japanese
 - Batched/better callback delivery (resend API, per-callback URLs)
-- Admin UI extensions (audit filters, key rotation flow, localization)
+- Admin UI extensions (audit filters, localization)
 
 Items under "Considering" are not committed. Items under "Next" are
 planned for the upcoming minor versions.

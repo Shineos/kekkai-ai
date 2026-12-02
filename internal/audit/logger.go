@@ -26,6 +26,8 @@ const (
 	NotifyFailed      = "notify.failed"
 	PolicyLoaded      = "policy.loaded"
 	LLMUnavailable    = "llm.unavailable"
+	KeyIssued         = "key.issued"
+	KeyRevoked        = "key.revoked"
 )
 
 const (
