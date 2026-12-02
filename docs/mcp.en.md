@@ -61,6 +61,67 @@ Using it from Claude Code (the `claude mcp add` equivalent):
 | `--max-concurrent-holds` | 32 | Cap on concurrently held calls; excess is refused immediately |
 | `--metrics-listen` | (off) | Address for `/metrics`. **Loopback only** (no auth) |
 
+## What goes in each config field
+
+Each field of the `mcpServers` entry and how to choose its value in production:
+
+| Field | What to set | Where the value comes from |
+| --- | --- | --- |
+| `<server name>` | **A display name of your choice** shown in Claude Code (`kekkai-guarded-tools`, a host name, anything) | You decide |
+| `type` | Always `"stdio"` | — |
+| `command` | **The kekkai binary on the client machine.** Install it with `go install github.com/Shineos/kekkai-ai/cmd/kekkai@latest` and use `kekkai` from your PATH | `go install` or the release page |
+| `"mcp-gateway"` and after it in `args` | **The launch command of the MCP server you want guarded.** Move the `command` and `args` you already configured for that server to after `--` (e.g. `npx -y @modelcontextprotocol/server-filesystem /tmp`) | That MCP server's existing config |
+| `--kekkai-url` | The review API URL, **reachable from the client machine** (e.g. `http://kekkai.internal.example.com:8080`). If the target MCP server runs on a remote host whose review API only listens on loopback, include an ssh `-L` forward in the child command (example 2) | Your Kekkai-AI deployment |
+| `env.KEKKAI_EVALUATOR_KEY` | **An evaluator key issued from the admin UI** (the "Keys" tab under `/admin/`, prefix `ek_`). Give it a label like `mcp-gateway@client-pc`; the plaintext is shown once at issuance — copy it into this field. Revoke / re-issue any time from the same tab | Issued in the admin UI (issuing requires an admin key) |
+
+### Example 1: guarding an MCP server on the same machine (most common)
+
+```json
+{
+  "mcpServers": {
+    "guarded-filesystem": {
+      "type": "stdio",
+      "command": "kekkai",
+      "args": [
+        "mcp-gateway",
+        "--kekkai-url", "http://kekkai.internal.example.com:8080",
+        "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/tmp"
+      ],
+      "env": { "KEKKAI_EVALUATOR_KEY": "ek_…" }
+    }
+  }
+}
+```
+
+### Example 2: guarding an MCP server on a remote host (over ssh)
+
+To run the MCP server on a remote host (e.g. `ben@server.internal.example.com`) whose
+review API only listens on loopback, include a port forward in the child ssh command:
+
+```json
+{
+  "mcpServers": {
+    "guarded-remote": {
+      "type": "stdio",
+      "command": "kekkai",
+      "args": [
+        "mcp-gateway",
+        "--kekkai-url", "http://127.0.0.1:18099",
+        "--", "ssh", "-L", "18099:127.0.0.1:18099",
+        "ben@server.internal.example.com",
+        "python3", "/Users/ben/kekkai-test/mcp_server.py"
+      ],
+      "env": { "KEKKAI_EVALUATOR_KEY": "ek_…" }
+    }
+  }
+}
+```
+
+`-L 18099:…` makes `127.0.0.1:18099` from the gateway's point of view reach the remote
+host's review API (the tunnel lives exactly as long as the MCP server). If your
+Kekkai-AI server is reachable from the client directly, drop `-L` and set `--kekkai-url`
+to that address.
+
 ## Behavior per verdict
 
 | Verdict | Gateway behavior |
