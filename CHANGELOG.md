@@ -6,6 +6,16 @@ and versions follow [SemVer](https://semver.org/).
 
 ## Unreleased
 
+### Added
+- **MCP gateway** — `kekkai mcp-gateway -- <target command...>` sits between
+  MCP clients (Claude Code / Desktop) and MCP servers and reviews every
+  `tools/call` through Kekkai-AI: ALLOW passes through, BLOCK returns an
+  `isError` tool result with the rule IDs, and HUMAN_REVIEW holds the call
+  until a human approves via the admin UI or Slack. Timeouts, unreachable
+  servers and other review failures are fail-closed; abandoned holds cancel
+  their review records. stdio transport; `tools/list`, `resources/*` and
+  `prompts/*` pass through untouched. Docs: docs/mcp.md / docs/mcp.en.md.
+
 ### Changed
 - **Fixed a flaky Slack E2E test** (`TestE2ESlackNotifyViaProxy`): the server
   records notify metrics after the webhook response is processed, so reading

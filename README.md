@@ -227,6 +227,15 @@ v = kk.evaluate("post_llm", tool_calls=[{"id": "call_1", "name": "send_email", "
 # v.decision is "ALLOW" / "BLOCK" / "HUMAN_REVIEW" — your app enforces it
 ```
 
+**From MCP clients** (Claude Code / Desktop), the bundled gateway reviews every
+`tools/call` before it reaches the MCP server, and holds calls flagged for
+human review until they are approved — [kekkai mcp-gateway](docs/mcp.en.md):
+
+```bash
+export KEKKAI_EVALUATOR_KEY=ek_xxx
+kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
+```
+
 For other languages, call the REST API directly:
 
 ```python

@@ -1,0 +1,105 @@
+# MCP ゲートウェイ（tools/call の審査プロキシ）
+
+Kekkai-AI には、MCP（Model Context Protocol）クライアントと MCP サーバーの間に立ち、
+**`tools/call` を Kekkai-AI で審査してから通す**ゲートウェイが同梱されています。
+`tools/list`・`resources/*`・`prompts/*` は検閲せずに素通しします。
+
+```text
+MCPクライアント（Claude Code / Desktop など）
+      │ stdio
+      ▼
+kekkai mcp-gateway ── 審査 ──> Kekkai-AI（別プロセス、オンプレ完結）
+      │ 転送                      ▲ ALLOW / BLOCK / HUMAN_REVIEW
+      ▼                           └ HUMAN_REVIEW は承認待ちの間、呼び出しを保留
+対象 MCP サーバー（子プロセス）
+```
+
+判定だけを返し実行を止めない、という Kekkai-AI の原則は同じです。
+**施行（転送しない）はこのゲートウェイが行います。**
+
+## 使い方
+
+前提: Kekkai-AI サーバーが動いていること（`docker compose up -d --wait` など）。
+
+```bash
+export KEKKAI_EVALUATOR_KEY=ek_xxx   # argv は ps で見えるため、キーは環境変数を推奨
+
+kekkai mcp-gateway \
+  --kekkai-url http://127.0.0.1:8080 \
+  --review-timeout-ms 30000 \
+  --max-message-bytes 262144 \
+  --max-concurrent-holds 32 \
+  --metrics-listen 127.0.0.1:9091 \
+  -- npx -y @modelcontextprotocol/server-filesystem /tmp
+```
+
+Claude Code から使う（`claude mcp add` 相当の設定）:
+
+```json
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "kekkai",
+      "args": ["mcp-gateway", "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/tmp"]
+    }
+  }
+}
+```
+
+### フラグ
+
+| フラグ | 既定 | 説明 |
+| --- | --- | --- |
+| `--kekkai-url` | `http://127.0.0.1:8080` | 審査 API の URL（http/https、クエリ・認証情報は不可） |
+| `--kekkai-evaluator-key` | （なし） | 審査用キー。**未指定なら `KEKKAI_EVALUATOR_KEY` 環境変数**。本番は環境変数を推奨 |
+| `--review-timeout-ms` | 30000 | HUMAN_REVIEW の保留時間。タイムアウトしたら転送せず拒否（fail-closed） |
+| `--evaluate-timeout-ms` | 5000 | 審査 API 1 回のタイムアウト。到達不能・非 2xx も転送せず拒否 |
+| `--max-message-bytes` | 262144 | 1 メッセージの上限。超過は JSON-RPC エラーで拒否 |
+| `--max-concurrent-holds` | 32 | 同時保留の上限。超過は即拒否 |
+| `--metrics-listen` | （無効） | `/metrics` の待受。**localhost のみ許可**（認証なしのため） |
+
+## 判定ごとの振る舞い
+
+| 判定 | ゲートウェイの動作 |
+| --- | --- |
+| ALLOW | そのまま対象 MCP サーバーへ転送し、応答を通す |
+| BLOCK | 転送しない。ツール結果として `Blocked by Kekkai-AI: <ルールID>`（`isError: true`、`kekkai_blocked: true`）を返す |
+| HUMAN_REVIEW | 審査レコードを作り、**承認を待つ間、呼び出しを保留**します。管理 UI `/admin/` や Slack の承認ボタンで承認されれば転送、却下・取消・失効・タイムアウトなら転送せず拒否します |
+
+- 到達不能・レート制限・その他の非 2xx・審査タイムアウトも**すべて fail-closed**（転送しない）。
+- 保留を放棄する全経路（タイムアウト・終了・キャンセル・子プロセス死亡）で審査レコードを
+  取り消すため、「決して実行されないリクエストへの承認」は残りません。
+- 承認後は、審査時の内容（`request_hash`）と一致することを確認してから転送します。
+
+## ゲートウェイ利用時のポリシー指針（重要）
+
+同梱ポリシーは `unknown_tool: review` です。**このままだと、ポリシーに無いツールの
+`tools/call` がすべて HUMAN_REVIEW（既定 30 秒の保留）になり、エージェントの UX が
+実用にならない**だけでなく、承認待ちと通知が大量に発生します（脅威モデルの「承認者疲労」）。
+
+- 対話でツールを試す場合: `--review-timeout-ms` を短くするか、`unknown_tool: allow` にして
+  重要なツールだけポリシーに定義してください。
+- 本番で人の承認を介す場合: Slack 連携を設定し、ポリシーで審査したいツールを明示的に
+  定義してください（`tools:` セクションと [docs/policy-configuration.md](policy-configuration.md)）。
+- 本番のエージェント経路では、BLOCK 理由を LLM に見せない **opaque 開示**を検討してください
+  （ルールIDを LLM が学習して回避を最適化するのを防ぐため。将来版で提供予定）。
+
+## 審査対象外（重要）
+
+- **`resources/*` と `prompts/*` は審査しません。** 同一機能を resources で露出する MCP サーバーは
+  実在するため、**迂回経路になります。** 導入者はポリシーのツール設定と resources の露出を
+  セットで設計してください（脅威モデル T20）。
+- ツールの実行**結果**は審査しません（v1 の範囲）。
+
+## メトリクス
+
+`--metrics-listen` を指定したときだけ、`http://<addr>/metrics` で Prometheus 形式を公開します
+（localhost 限定・認証なし）:
+
+- `kekkai_mcp_calls_total{result="allowed|blocked|held|hold_timeout|cancelled|unreachable|error"}`
+- `kekkai_mcp_hold_seconds`（保留時間）
+
+## 設計の詳細
+
+内部資料（リポジトリには含まれません）: `docs/internal/plans/2026-12-01-mcp-integration.md`、
+脅威モデル `docs/internal/threat-model.md` の T20。
