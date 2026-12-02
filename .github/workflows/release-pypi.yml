@@ -1,0 +1,59 @@
+# Python SDK（sdk/python）を PyPI へ公開するワークフロー。
+# 認証は PyPI Trusted Publishing（GitHub Actions の OIDC）。API トークンは不要。
+#
+# 事前準備（リポジオオーナーの作業・1回だけ）:
+#   1. pypi.org のプロジェクト「kekkai-ai」を作成（初回 publish がプロジェクトを作る）
+#      または Publish pending publisher から先に登録する。
+#   2. PyPI 側の Trusted Publisher 設定に以下を登録する:
+#        Owner: Shineos / Repository: kekkai-ai / Workflow: release-pypi.yml
+#        Environment: pypi
+#   3. （任意）GitHub リポジトリ設定の Environment「pypi」に保護ルールを追加する。
+#
+# 公開バージョンは sdk/python/pyproject.toml の version で管理する。
+# リポジトリのタグ（v0.2.0 など）とは独立なので、公開前に上げておくこと。
+
+name: Publish Python SDK
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build sdist / wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build
+        run: |
+          pip install build
+          python -m build sdk/python
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: sdk/python/dist/*
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      # Trusted Publishing に必要な OIDC トークンの発行。
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Publish
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
