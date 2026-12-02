@@ -38,7 +38,7 @@ Claude Code から使う（`claude mcp add` 相当の設定）:
 ```json
 {
   "mcpServers": {
-    "filesystem": {
+    "kekkai-mcp-server": {
       "type": "stdio",
       "command": "kekkai",
       "args": ["mcp-gateway", "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/tmp"],
@@ -66,7 +66,7 @@ Claude Code の設定（`mcpServers`）の各フィールドと、本番での�
 
 | フィールド | 何を設定するか | 値はどこから |
 | --- | --- | --- |
-| `<サーバー名>` | **任意の名前**（Claude Code 上の表示名）。`ben-mini` のような実体名でも、用途名（`kekkai-guarded-tools`）でも自由 | 自分で決める |
+| `<サーバー名>` | **任意の名前**（Claude Code 上の表示名）。例のように `kekkai-mcp-server` のほか、用途が分かる名前（`guarded-filesystem` など）を付けられる。設定内で一意であること。**接続先のホスト名である必要はない**（接続に使われるのは `command` と `args`） | 自分で決める |
 | `type` | 常に `"stdio"` | — |
 | `command` | **クライアント側の PC にある kekkai バイナリ**。`go install github.com/Shineos/kekkai-ai/cmd/kekkai@latest` で導入し、PATH 上の `kekkai` を指定するのが本番の標準 | `go install` またはリリースページのバイナリ |
 | `args` の `"mcp-gateway"` 以降 | **守りたい MCP サーバーの起動コマンド**。普段 Claude Code に設定しているそのサーバーの `command` と `args` を、`--` の後にそのまま移動する（例: `npx -y @modelcontextprotocol/server-filesystem /tmp`） | 既存のその MCP サーバーの設定 |
@@ -78,7 +78,7 @@ Claude Code の設定（`mcpServers`）の各フィールドと、本番での�
 ```json
 {
   "mcpServers": {
-    "guarded-filesystem": {
+    "kekkai-mcp-server": {
       "type": "stdio",
       "command": "kekkai",
       "args": [
@@ -94,20 +94,20 @@ Claude Code の設定（`mcpServers`）の各フィールドと、本番での�
 
 ### 例2: 遠隔ホスト上の MCP サーバーを守る（ssh 経由）
 
-MCP サーバーを遠隔ホスト（例: `ben@server.internal.example.com`）で実行し、審査 API がそのホストのループバックでしか待受けていない場合は、子プロセスの ssh にポート転送を含める:
+MCP サーバーを遠隔ホスト（例: `user@server.internal.example.com`）で実行し、審査 API がそのホストのループバックでしか待受けていない場合は、子プロセスの ssh にポート転送を含める:
 
 ```json
 {
   "mcpServers": {
-    "guarded-remote": {
+    "kekkai-mcp-server": {
       "type": "stdio",
       "command": "kekkai",
       "args": [
         "mcp-gateway",
         "--kekkai-url", "http://127.0.0.1:18099",
         "--", "ssh", "-L", "18099:127.0.0.1:18099",
-        "ben@server.internal.example.com",
-        "python3", "/Users/ben/kekkai-test/mcp_server.py"
+        "user@server.internal.example.com",
+        "python3", "~/kekkai-tools/mcp_server.py"
       ],
       "env": { "KEKKAI_EVALUATOR_KEY": "ek_…" }
     }

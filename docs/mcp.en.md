@@ -39,7 +39,7 @@ Using it from Claude Code (the `claude mcp add` equivalent):
 ```json
 {
   "mcpServers": {
-    "filesystem": {
+    "kekkai-mcp-server": {
       "type": "stdio",
       "command": "kekkai",
       "args": ["mcp-gateway", "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/tmp"],
@@ -79,7 +79,7 @@ Each field of the `mcpServers` entry and how to choose its value in production:
 ```json
 {
   "mcpServers": {
-    "guarded-filesystem": {
+    "kekkai-mcp-server": {
       "type": "stdio",
       "command": "kekkai",
       "args": [
@@ -95,21 +95,21 @@ Each field of the `mcpServers` entry and how to choose its value in production:
 
 ### Example 2: guarding an MCP server on a remote host (over ssh)
 
-To run the MCP server on a remote host (e.g. `ben@server.internal.example.com`) whose
+To run the MCP server on a remote host (e.g. `user@server.internal.example.com`) whose
 review API only listens on loopback, include a port forward in the child ssh command:
 
 ```json
 {
   "mcpServers": {
-    "guarded-remote": {
+    "kekkai-mcp-server": {
       "type": "stdio",
       "command": "kekkai",
       "args": [
         "mcp-gateway",
         "--kekkai-url", "http://127.0.0.1:18099",
         "--", "ssh", "-L", "18099:127.0.0.1:18099",
-        "ben@server.internal.example.com",
-        "python3", "/Users/ben/kekkai-test/mcp_server.py"
+        "user@server.internal.example.com",
+        "python3", "~/kekkai-tools/mcp_server.py"
       ],
       "env": { "KEKKAI_EVALUATOR_KEY": "ek_…" }
     }
