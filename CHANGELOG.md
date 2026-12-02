@@ -4,6 +4,27 @@ All notable changes to Kekkai-AI are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [SemVer](https://semver.org/).
 
+## Unreleased
+
+### Changed
+- **Fixed a flaky Slack E2E test** (`TestE2ESlackNotifyViaProxy`): the server
+  records notify metrics after the webhook response is processed, so reading
+  `/metrics` right after the fake Slack observed the request could lose the
+  race under CI load. The test now polls with a deadline instead of asserting
+  a single read.
+- **PyPI publish workflow hardening**: fails early with a clear error when the
+  SDK version in `sdk/python/pyproject.toml` is already on PyPI (forgotten
+  version bump), and `gh-action-pypi-publish` is pinned to a commit SHA
+  instead of the moving `release/v1` tag.
+
+### Docs
+- Both READMEs document the Python SDK with a PyPI badge; the LangChain
+  example installs `kekkai-ai` from PyPI; the SDK README documents the
+  versioning policy (independent of server Git tags).
+- Internal: the MCP integration design (`docs/internal/plans/2026-12-01-mcp-integration.md`)
+  is updated to implementation-ready — open questions resolved with proposals,
+  behavior parity with the SDK verified, target release v0.3.0.
+
 ## v0.2.0 — 2026-12-02
 
 ### Added
