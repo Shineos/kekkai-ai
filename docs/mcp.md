@@ -60,6 +60,63 @@ Claude Code から使う（`claude mcp add` 相当の設定）:
 | `--max-concurrent-holds` | 32 | 同時保留の上限。超過は即拒否 |
 | `--metrics-listen` | （無効） | `/metrics` の待受。**localhost のみ許可**（認証なしのため） |
 
+## 設定項目の説明（本番で何を設定するか）
+
+Claude Code の設定（`mcpServers`）の各フィールドと、本番での値の決め方:
+
+| フィールド | 何を設定するか | 値はどこから |
+| --- | --- | --- |
+| `<サーバー名>` | **任意の名前**（Claude Code 上の表示名）。`ben-mini` のような実体名でも、用途名（`kekkai-guarded-tools`）でも自由 | 自分で決める |
+| `type` | 常に `"stdio"` | — |
+| `command` | **クライアント側の PC にある kekkai バイナリ**。`go install github.com/Shineos/kekkai-ai/cmd/kekkai@latest` で導入し、PATH 上の `kekkai` を指定するのが本番の標準 | `go install` またはリリースページのバイナリ |
+| `args` の `"mcp-gateway"` 以降 | **守りたい MCP サーバーの起動コマンド**。普段 Claude Code に設定しているそのサーバーの `command` と `args` を、`--` の後にそのまま移動する（例: `npx -y @modelcontextprotocol/server-filesystem /tmp`） | 既存のその MCP サーバーの設定 |
+| `args` の `--kekkai-url` | 審査 API の URL。**Kekkai-AI サーバーにクライアントから到達できるアドレス**（例: `http://kekkai.internal.example.com:8080`）。対象 MCP サーバーが遠隔ホストで、審査 API がループバックでしか待受けていない場合は、ssh の `-L` 転送を子プロセスのコマンドに含める（下の例2） | Kekkai-AI サーバーのデプロイ構成 |
+| `env` の `KEKKAI_EVALUATOR_KEY` | **管理画面（`/admin/` の「キー管理」タブ）で発行した審査用キー**（`ek_` で始まる）。ラベルには用途を入れる（例: `mcp-gateway@client-pc`）。平文は発行時に一度だけ表示されるので、そこでコピーして設定に貼る。失効・再発行は同じ画面から | 管理画面での発行（発行には管理者キーが必要） |
+
+### 例1: 同じ PC 上の MCP サーバーを守る（最も一般的）
+
+```json
+{
+  "mcpServers": {
+    "guarded-filesystem": {
+      "type": "stdio",
+      "command": "kekkai",
+      "args": [
+        "mcp-gateway",
+        "--kekkai-url", "http://kekkai.internal.example.com:8080",
+        "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/tmp"
+      ],
+      "env": { "KEKKAI_EVALUATOR_KEY": "ek_…" }
+    }
+  }
+}
+```
+
+### 例2: 遠隔ホスト上の MCP サーバーを守る（ssh 経由）
+
+MCP サーバーを遠隔ホスト（例: `ben@server.internal.example.com`）で実行し、審査 API がそのホストのループバックでしか待受けていない場合は、子プロセスの ssh にポート転送を含める:
+
+```json
+{
+  "mcpServers": {
+    "guarded-remote": {
+      "type": "stdio",
+      "command": "kekkai",
+      "args": [
+        "mcp-gateway",
+        "--kekkai-url", "http://127.0.0.1:18099",
+        "--", "ssh", "-L", "18099:127.0.0.1:18099",
+        "ben@server.internal.example.com",
+        "python3", "/Users/ben/kekkai-test/mcp_server.py"
+      ],
+      "env": { "KEKKAI_EVALUATOR_KEY": "ek_…" }
+    }
+  }
+}
+```
+
+`-L 18099:…` により、ゲートウェイから見た `127.0.0.1:18099` が遠隔ホストの審査 API に届く（このトンネルは MCP サーバーと同じ寿命で開閉する）。Kekkai-AI サーバーをクライアントから直接到達できるアドレスで運用しているなら `-L` は不要で、`--kekkai-url` にそのアドレスを指定するだけでよい。
+
 ## 判定ごとの振る舞い
 
 | 判定 | ゲートウェイの動作 |
