@@ -57,6 +57,26 @@ KEKKAI_IMAGE_TAG=v0.3.0 docker compose \
   -f docker-compose.yml -f docker-compose.image.yml up -d --wait
 ```
 
+### イメージの署名と SBOM を確認する
+
+公開イメージは、リリースのたびに cosign の keyless 署名（GitHub Actions の OIDC）で署名され、
+CycloneDX の SBOM が attestation としてイメージに紐づきます。SBOM と Trivy のスキャン結果は
+各 [GitHub Release](https://github.com/Shineos/kekkai-ai/releases) にも添付されます。
+
+```bash
+IMAGE=ghcr.io/shineos/kekkai-ai:v0.3.0
+cosign verify \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github.com/Shineos/kekkai-ai/' "$IMAGE"
+
+cosign verify-attestation --type cyclonedx \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github.com/Shineos/kekkai-ai/' "$IMAGE"
+```
+
+Trivy は CRITICAL / HIGH（修正版があるもの）を検出するだけで、現時点ではリリースを止めません。
+検出結果は `trivy.json` として Release とワークフローの成果物に残ります。
+
 ### ソースからビルドする（Docker Compose）
 
 ```bash

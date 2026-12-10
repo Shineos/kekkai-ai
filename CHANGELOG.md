@@ -7,6 +7,10 @@ and versions follow [SemVer](https://semver.org/).
 ## Unreleased
 
 ### Added
+- **Signed images and SBOM** — every published image is signed with cosign
+  (keyless, GitHub OIDC), a CycloneDX SBOM is attached as an attestation and to
+  the release, and a Trivy scan (CRITICAL/HIGH, fixed only) is attached to the
+  release. Verification commands are in the deployment guide.
 - **Windows binaries** — the release archives now include `windows/amd64` and
   `windows/arm64` as zips with `kekkai.exe`, the default policy, and the license.
 - **Compose with the published image** — `docker-compose.image.yml` swaps the
