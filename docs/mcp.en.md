@@ -55,8 +55,9 @@ Prerequisites:
 
    Use a `go install` build as the gateway only. `kekkai serve` also runs, but the admin UI
    assets are not embedded (build artifacts are not part of the repository). Use the admin UI
-   from Compose or from a [GitHub Releases](https://github.com/Shineos/kekkai-ai/releases)
-   binary, which embeds it and can serve as both the gateway and the server. On macOS, a
+   from Compose, the published image (`ghcr.io/shineos/kekkai-ai`), or a
+   [GitHub Releases](https://github.com/Shineos/kekkai-ai/releases) binary; the image and the
+   releases binary embed the admin UI and can serve as both the gateway and the server. On macOS, a
    downloaded binary may be quarantined; if it is refused, run
    `xattr -d com.apple.quarantine ./kekkai`.
 

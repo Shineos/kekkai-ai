@@ -47,7 +47,7 @@ kekkai mcp-gateway ── 審査 ──> Kekkai-AI（別プロセス、オンプ
 
    `kekkai` は `GOBIN`、未設定の場合は `$(go env GOPATH)/bin` に入ります。`kekkai version` で導入したバージョンを確認できます（`@main` で入れたときは、タグとコミット位置から作られる擬似バージョンになります。例: `v0.2.1-0.2026…`）。v0.3.0 以降、または `@main` ならゲートウェイが含まれています（`kekkai help` に `mcp-gateway` と表示されます）。
 
-   `go install` で入れた `kekkai` はゲートウェイとして使ってください。`serve` も動きますが、管理画面のアセットは同梱されません（ビルド成果物はリポジトリに含めていないため）。管理画面は Compose か、[GitHub Releases](https://github.com/Shineos/kekkai-ai/releases) のバイナリで使います。Releases のバイナリには管理画面が同梱されているため、ゲートウェイとサーバーの両方に使えます。macOS でダウンロードしたバイナリが検疫されて起動できない場合は、`xattr -d com.apple.quarantine ./kekkai` を実行してください。
+   `go install` で入れた `kekkai` はゲートウェイとして使ってください。`serve` も動きますが、管理画面のアセットは同梱されません（ビルド成果物はリポジトリに含めていないため）。管理画面は Compose・公開イメージ（`ghcr.io/shineos/kekkai-ai`）・[GitHub Releases](https://github.com/Shineos/kekkai-ai/releases) のバイナリで使えます。Releases のバイナリと公開イメージには管理画面が同梱されているため、ゲートウェイとサーバーの両方に使えます。macOS でダウンロードしたバイナリが検疫されて起動できない場合は、`xattr -d com.apple.quarantine ./kekkai` を実行してください。
 
 ゲートウェイには審査用キーと `--` 以降の対象コマンドが必要です。Compose で起動した場合は `KEKKAI_API_KEY` の値を、ネイティブで起動した場合は上で表示した審査用キーを `KEKKAI_EVALUATOR_KEY` に設定します。承認を試すには、実際にはメールを送信しない [MCP デモ](../examples/mcp-mail/)を使えます。
 
