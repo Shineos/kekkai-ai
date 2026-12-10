@@ -1,6 +1,6 @@
 # CI for Kekkai-AI.
 # Go 側（build / vet / test -race / golangci-lint）、管理画面（web/admin）のビルド確認、
-# Python SDK（sdk/python）のユニットテストを行う。
+# Python SDK（sdk/python）のユニットテスト、Compose と MCP の統合確認を行う。
 # テストは -race で実行する（race 検出器は CGO を要求する。pure-Go の modernc.org/sqlite は
 # CGO の有無で挙動が変わらない）。静的ビルド経路（Dockerfile と同じ CGO_ENABLED=0）は
 # Build ステップで確認する。
@@ -76,3 +76,41 @@ jobs:
         run: pip install -e 'sdk/python[dev]'
       - name: Test
         run: python -m pytest sdk/python/tests -v
+
+  mcp-smoke:
+    name: Compose and MCP smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build the host gateway
+        run: CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/kekkai" ./cmd/kekkai
+      - name: Start the Compose stack and test the MCP mail workflow
+        run: |
+          export KEKKAI_API_KEY=$(openssl rand -hex 32)
+          export KEKKAI_APPROVER_KEY=$(openssl rand -hex 32)
+          export KEKKAI_EVALUATOR_KEY="$KEKKAI_API_KEY"
+          export KEKKAI_ADMIN_KEYS=$(openssl rand -hex 32)
+          docker compose up --build -d --wait --wait-timeout 90
+          python3 examples/mcp-mail/smoke.py --kekkai "$RUNNER_TEMP/kekkai"
+          docker compose exec -T kekkai /kekkai audit verify
+          origin=http://127.0.0.1:8080
+          curl --fail --silent --show-error --output /dev/null \
+            -H "Authorization: Bearer $KEKKAI_ADMIN_KEYS" "$origin/v1/admin/keys"
+          index=$(curl --fail --silent --show-error "$origin/admin/")
+          for extension in js css; do
+            assets=$(grep -Eo "/admin/assets/[^\"]+\.$extension" <<< "$index")
+            while IFS= read -r asset; do
+              curl --fail --silent --show-error --output /dev/null "$origin$asset"
+            done <<< "$assets"
+          done
+      - name: Collect Compose logs on failure
+        if: failure()
+        run: docker compose logs
+      - name: Remove the test stack
+        if: always()
+        run: docker compose down --volumes
