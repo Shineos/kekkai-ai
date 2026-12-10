@@ -1,5 +1,6 @@
 # フロントエンド段。管理画面（React + Tailwind）をビルドする。タグとダイジェストの両方で固定する。
-FROM node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293 AS web
+# ダイジェストは linux/amd64 と linux/arm64 の両方を含むマルチプラットフォームのインデックス。CI と同じ Node 22 を使う。
+FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS web
 WORKDIR /web
 COPY web/admin/package.json web/admin/package-lock.json ./
 RUN npm ci

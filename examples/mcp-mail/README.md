@@ -11,13 +11,12 @@ English: [README.en.md](README.en.md)
 ```sh
 # リポジトリのルートで実行
 export KEKKAI_EVALUATOR_KEY="$KEKKAI_API_KEY"
-env -u KEKKAI_APPROVER_KEY -u KEKKAI_APPROVER_KEYS -u KEKKAI_ADMIN_KEYS \
-  kekkai mcp-gateway --review-timeout-ms 120000 -- python3 "$PWD/examples/mcp-mail/server.py"
+kekkai mcp-gateway --review-timeout-ms 120000 -- python3 "$PWD/examples/mcp-mail/server.py"
 ```
 
 これは MCP クライアントが起動する標準入出力のコマンドです。クライアントの設定に同じコマンドと引数を指定し、審査キーを環境変数で渡してください。別ホストに置く場合は [MCP ガイド](../../docs/mcp.md) の SSH 接続例が使えます。
 
-ゲートウェイが起動する子プロセスは環境変数を引き継ぐため、上のコマンドは `env -u` で承認用・管理者用キーを外してから起動しています。クライアントの設定から起動するときは、これらのキーを設定していないシェルからクライアントを起動してください。
+ゲートウェイは子プロセスに `KEKKAI_*` 環境変数を渡さないため、承認用・管理者用キーを設定したシェルから起動しても構いません（`--inherit-env` を指定した場合を除く）。
 
 1. `demo@example.co.jp` 宛てに、件名「社内テスト」でメールを送るよう依頼します。許可されると、ツールがシミュレーション結果を返します。
 2. `demo@external.example` 宛てに、件名「社外テスト」でメールを送るよう依頼します。

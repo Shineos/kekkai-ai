@@ -1,0 +1,12 @@
+# 公開イメージ（GHCR）で起動する上書きファイル。ソースからビルドしない。
+#
+#   KEKKAI_IMAGE_TAG=v0.3.0 \
+#     docker compose -f docker-compose.yml -f docker-compose.image.yml up -d --wait
+#
+# 通常の `docker compose up`（ソースビルド）は docker-compose.yml だけで動きます。
+# イメージを固定したい場合は KEKKAI_IMAGE_TAG にタグ（例: v0.3.0）を指定してください。
+services:
+  kekkai:
+    image: ghcr.io/shineos/kekkai-ai:${KEKKAI_IMAGE_TAG:-latest}
+    pull_policy: always
+    build: !reset null

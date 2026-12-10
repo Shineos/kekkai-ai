@@ -43,7 +43,7 @@ kekkai mcp-gateway ── 審査 ──> Kekkai-AI（別プロセス、オンプ
    kekkai version
    ```
 
-   [GitHub Releases](https://github.com/Shineos/kekkai-ai/releases) の `linux` / `macOS`（AMD64・ARM64）のバイナリにも `kekkai` が同梱されています。Go を入れずに使う場合はこちらを展開してください。
+   [GitHub Releases](https://github.com/Shineos/kekkai-ai/releases) の `linux` / `macOS` / `Windows`（AMD64・ARM64）のバイナリにも `kekkai` が同梱されています（Windows は zip、実行ファイルは `kekkai.exe`）。Go を入れずに使う場合はこちらを展開してください。
 
    `kekkai` は `GOBIN`、未設定の場合は `$(go env GOPATH)/bin` に入ります。`kekkai version` で導入したバージョンを確認できます（`@main` で入れたときは、タグとコミット位置から作られる擬似バージョンになります。例: `v0.2.1-0.2026…`）。v0.3.0 以降、または `@main` ならゲートウェイが含まれています（`kekkai help` に `mcp-gateway` と表示されます）。
 
@@ -51,14 +51,13 @@ kekkai mcp-gateway ── 審査 ──> Kekkai-AI（別プロセス、オンプ
 
 ゲートウェイには審査用キーと `--` 以降の対象コマンドが必要です。Compose で起動した場合は `KEKKAI_API_KEY` の値を、ネイティブで起動した場合は上で表示した審査用キーを `KEKKAI_EVALUATOR_KEY` に設定します。承認を試すには、実際にはメールを送信しない [MCP デモ](../examples/mcp-mail/)を使えます。
 
-ゲートウェイが起動する子プロセスは環境変数を引き継ぐため、承認用・管理者用キーは子プロセスに渡さないでください。クイックスタートのシェルでは `KEKKAI_APPROVER_KEY` が設定されているため、次の例は `env -u` で外してから起動しています。
+ゲートウェイは、子プロセスに `KEKKAI_*` 環境変数を渡しません。審査用キーも承認用・管理者用キーも子プロセスには見えないため、承認用キーを設定したシェルから起動しても構いません。子プロセスに必要な変数がある場合は `--pass-env NAME` で個別に許可します。従来どおりすべて継承させる場合は `--inherit-env` を指定してください。
 
 ```bash
 export KEKKAI_EVALUATOR_KEY="$KEKKAI_API_KEY"
 
 # Kekkai サーバーが同じホスト（既定の http://127.0.0.1:8080）で動いている場合:
-env -u KEKKAI_APPROVER_KEY -u KEKKAI_APPROVER_KEYS -u KEKKAI_ADMIN_KEYS \
-  kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
+kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
 ```
 
 フラグをすべて指定する例（遠隔の MCP サーバーを守るときは、[例2](#例2-遠隔ホスト上の-mcp-サーバーを守る推奨クライアントの設定は1行) の1行形が推奨です）:
@@ -90,7 +89,7 @@ Claude Code から使う（`claude mcp add` 相当の設定）:
 }
 ```
 
-クライアントの設定から起動するゲートウェイも同じく環境変数を引き継ぐため、承認用・管理者用キーを設定したシェルからクライアントを起動しないでください。
+クライアントの設定から起動する場合も、子プロセスに `KEKKAI_*` は渡りません（`--inherit-env` を指定した場合を除く）。
 
 ### フラグ
 
@@ -103,6 +102,8 @@ Claude Code から使う（`claude mcp add` 相当の設定）:
 | `--max-message-bytes` | 262144 | 1 メッセージの上限。超過は JSON-RPC エラーで拒否 |
 | `--max-concurrent-holds` | 32 | 同時保留の上限。超過は即拒否 |
 | `--metrics-listen` | （無効） | `/metrics` の待受。**localhost のみ許可**（認証なしのため） |
+| `--pass-env` | （なし） | 子プロセスに渡す環境変数の名前。複数回指定できる。既定では `KEKKAI_*` を渡さない |
+| `--inherit-env` | 無効 | 子プロセスにゲートウェイの環境変数をすべて継承させる（`--pass-env` より優先） |
 
 ## 設定項目の説明（本番で何を設定するか）
 

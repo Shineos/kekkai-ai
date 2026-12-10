@@ -52,6 +52,13 @@ curl -s http://localhost:8080/readyz
 - The API speaks HTTP. Put TLS in front of it when other hosts can reach it, and publish only the ports you need.
 - Data stays in the named volume `kekkai-data`. A host bind mount may not be writable by the runtime user (uid 65532) — see "6. Volumes".
 
+To keep the Compose settings (environment, healthcheck, network) and only swap in the published image, use the override file:
+
+```bash
+KEKKAI_IMAGE_TAG=v0.3.0 docker compose \
+  -f docker-compose.yml -f docker-compose.image.yml up -d --wait
+```
+
 ### Build from source (Docker Compose)
 
 ```bash

@@ -50,6 +50,13 @@ curl -s http://localhost:8080/readyz
 - API は HTTP です。他のホストから到達させる場合は TLS を前段に置き、公開するポートは必要最小限に絞ってください。
 - データは名前付きボリューム `kekkai-data` に残ります。ホストのディレクトリをバインドマウントすると、実行ユーザー（uid 65532）が書き込めないことがあります（「6. ボリューム」）。
 
+Compose の設定（環境変数・ヘルスチェック・ネットワーク）をそのまま使い、イメージだけ公開版にする場合は、上書きファイルを使います。
+
+```bash
+KEKKAI_IMAGE_TAG=v0.3.0 docker compose \
+  -f docker-compose.yml -f docker-compose.image.yml up -d --wait
+```
+
 ### ソースからビルドする（Docker Compose）
 
 ```bash

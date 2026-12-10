@@ -25,6 +25,7 @@ type Config struct {
 	MaxMessageBytes    int           // 1 メッセージ（行）的上限（既定 256KiB）
 	MaxConcurrentHolds int           // 同時保留の上限（既定 32）
 	Command            []string      // 対象 MCP サーバーのコマンドと引数
+	Env                []string      // 子プロセスに渡す環境変数（nil なら全継承）
 	Metrics            *Metrics
 	Log                *slog.Logger // 省略時は stderr へのテキストハンドラ
 }
@@ -62,7 +63,7 @@ func Run(ctx context.Context, cfg Config, in io.Reader, out io.Writer) error {
 		cfg.MaxConcurrentHolds = defaultMaxHolds
 	}
 
-	child, err := startChild(cfg.Command)
+	child, err := startChild(cfg.Command, cfg.Env)
 	if err != nil {
 		return fmt.Errorf("mcp: 対象 MCP サーバーを起動できません: %w", err)
 	}
@@ -491,7 +492,7 @@ type childProc struct {
 	closeOnce sync.Once
 }
 
-func startChild(command []string) (*childProc, error) {
+func startChild(command []string, env []string) (*childProc, error) {
 	if len(command) == 0 {
 		return nil, errors.New("mcp: 対象コマンドが空です")
 	}
@@ -514,6 +515,7 @@ func startChild(command []string) (*childProc, error) {
 	cmd := &exec.Cmd{
 		Path:   bin,
 		Args:   append([]string{command[0]}, command[1:]...),
+		Env:    env,
 		Stdin:  stdinR,
 		Stdout: stdoutW,
 		Stderr: stderrW,

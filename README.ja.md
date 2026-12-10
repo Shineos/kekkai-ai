@@ -231,11 +231,11 @@ v = kk.evaluate("post_llm", tool_calls=[{"id": "call_1", "name": "send_email", "
 ゲートウェイは `kekkai` コマンド（v0.3.0 以降）に含まれます。下の例を使う前に、
 [GitHub Releases](https://github.com/Shineos/kekkai-ai/releases) のバイナリか
 `go install github.com/Shineos/kekkai-ai/cmd/kekkai@v0.3.0` で導入してください。
+ゲートウェイは、起動する MCP サーバーに `KEKKAI_*` 環境変数を渡しません。
 
 ```bash
 export KEKKAI_EVALUATOR_KEY="$KEKKAI_API_KEY"
-env -u KEKKAI_APPROVER_KEY -u KEKKAI_APPROVER_KEYS -u KEKKAI_ADMIN_KEYS \
-  kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
+kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
 ```
 
 他言語からは REST API を直接呼び出します:

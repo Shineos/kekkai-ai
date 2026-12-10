@@ -244,11 +244,11 @@ and [try the simulated mail approval flow](examples/mcp-mail/README.en.md).
 The gateway ships in the `kekkai` command (v0.3.0 and later). Install it from
 [GitHub Releases](https://github.com/Shineos/kekkai-ai/releases) or with
 `go install github.com/Shineos/kekkai-ai/cmd/kekkai@v0.3.0` before using the snippet below.
+The gateway does not pass `KEKKAI_*` variables to the MCP server it launches.
 
 ```bash
 export KEKKAI_EVALUATOR_KEY="$KEKKAI_API_KEY"
-env -u KEKKAI_APPROVER_KEY -u KEKKAI_APPROVER_KEYS -u KEKKAI_ADMIN_KEYS \
-  kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
+kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
 ```
 
 For other languages, call the REST API directly:
