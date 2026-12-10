@@ -20,7 +20,7 @@ jobs:
     env:
       VERSION: ${{ github.event.release.tag_name || github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # GHCR のイメージ名は小文字だけを受け付ける（github.repository は Shineos/kekkai-ai）。
       - name: Set the image name
