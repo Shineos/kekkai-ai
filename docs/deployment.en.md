@@ -28,6 +28,32 @@ Using the semantic judgment addon requires additional resources for the addon se
 
 ## 3. Deploy online
 
+### Start the published image (GHCR)
+
+Start the published image without building anything. It is available for `linux/amd64` and `linux/arm64`.
+
+```bash
+export KEKKAI_API_KEY=$(openssl rand -hex 32)          # review key
+export KEKKAI_APPROVER_KEY=$(openssl rand -hex 32)     # approval key
+
+docker run -d --name kekkai --restart unless-stopped \
+  -p 127.0.0.1:8080:8080 \
+  -e KEKKAI_EVALUATOR_KEYS="$KEKKAI_API_KEY" \
+  -e KEKKAI_APPROVER_KEYS="$KEKKAI_APPROVER_KEY" \
+  -v kekkai-data:/data \
+  ghcr.io/shineos/kekkai-ai:v0.3.0
+
+# When ready, {"status":"ok"} is returned
+curl -s http://localhost:8080/readyz
+```
+
+- Tags are pinned per release (for example `v0.3.0`). Pin a tag in production rather than using `:latest`; to update, recreate the container with the new tag.
+- Check the image version with `docker run --rm ghcr.io/shineos/kekkai-ai:v0.3.0 version`.
+- The API speaks HTTP. Put TLS in front of it when other hosts can reach it, and publish only the ports you need.
+- Data stays in the named volume `kekkai-data`. A host bind mount may not be writable by the runtime user (uid 65532) — see "6. Volumes".
+
+### Build from source (Docker Compose)
+
 ```bash
 git clone https://github.com/Shineos/kekkai-ai
 cd kekkai-ai
@@ -64,6 +90,7 @@ Variables passed to `docker compose`.
 | --- | --- | --- | --- |
 | `KEKKAI_API_KEY` | Required | none | The review API key. Startup fails if it is unset |
 | `KEKKAI_APPROVER_KEY` | Optional | none | The approval API key. If unset, nobody can use the approval API |
+| `KEKKAI_ADMIN_KEYS` | Optional | none | Admin API keys (used to issue and revoke keys). Multiple can be specified, comma-separated. **When unset, the key management API is disabled** (always 403) |
 | `SLACK_WEBHOOK_URL` | Optional | none | URL of the Slack Incoming Webhook. Used when the policy selects Slack notification ("Slack notification setup and check" under "9. Operations") |
 | `KEKKAI_SLACK_PROXY_URL` | Optional | none | URL of the proxy used to send Slack notifications through a proxy (example: `http://proxy.example.com:3128`). Set this in environments where outbound connections are limited to the proxy. If unset, connects directly |
 | `KEKKAI_CALLBACK_URL` | Optional | none | Destination of the callback on approval decisions (a signed webhook). An `https` URL. If unset, no callback is sent ("Approval-decision callbacks" under "9. Operations") |

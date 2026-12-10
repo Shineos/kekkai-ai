@@ -4,7 +4,7 @@ All notable changes to Kekkai-AI are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [SemVer](https://semver.org/).
 
-## Unreleased
+## v0.3.0 — 2026-12-10
 
 ### Added
 - **API key issuance with an admin role** — set `KEKKAI_ADMIN_KEYS` (comma-separated) to
@@ -24,6 +24,26 @@ and versions follow [SemVer](https://semver.org/).
   servers and other review failures are fail-closed; abandoned holds cancel
   their review records. stdio transport; `tools/list`, `resources/*` and
   `prompts/*` pass through untouched. Docs: docs/mcp.md / docs/mcp.en.md.
+- **MCP mail demo** — a simulated mail tool shows how internal actions pass and
+  external actions wait for approval. The smoke test covers approval, rejection,
+  and the resulting audit events without sending mail.
+- **Release binaries** — prebuilt `kekkai` for Linux and macOS on AMD64 and
+  ARM64, attached to [GitHub Releases](https://github.com/Shineos/kekkai-ai/releases)
+  with the embedded admin UI, default policy, and SHA-256 checksums. A new
+  `kekkai version` command reports the installed build (the tag for release
+  binaries, the module version for `go install`).
+- **CI smoke test** — every pull request builds the Compose stack and runs the
+  MCP mail demo through a host-built gateway, then checks the audit chain, the
+  admin key API, and that the admin UI assets load.
+- **Container image** — `ghcr.io/shineos/kekkai-ai` for `linux/amd64` and
+  `linux/arm64`, published from each release with the admin UI, the default
+  policy, and the release version embedded (`kekkai version`). The publish job
+  starts the pushed image and runs the MCP smoke test against it.
+- **Three-minute quickstart** — `examples/quickstart.sh` starts the published
+  image and shows ALLOW / HUMAN_REVIEW (approved via the API) / BLOCK with only
+  Docker, curl, and openssl.
+- **Security policy** — `SECURITY.md` documents private reporting, supported
+  versions, and response targets.
 
 ### Changed
 - **Fixed a flaky Slack E2E test** (`TestE2ESlackNotifyViaProxy`): the server
@@ -31,15 +51,30 @@ and versions follow [SemVer](https://semver.org/).
   `/metrics` right after the fake Slack observed the request could lose the
   race under CI load. The test now polls with a deadline instead of asserting
   a single read.
-- **PyPI publish workflow hardening**: fails early with a clear error when the
-  SDK version in `sdk/python/pyproject.toml` is already on PyPI (forgotten
-  version bump), and `gh-action-pypi-publish` is pinned to a commit SHA
-  instead of the moving `release/v1` tag.
+- **Python SDK publishing**: skip publishing when the SDK version is already
+  on PyPI, so an engine-only release can leave the SDK unchanged. A skipped
+  release carries a visible warning, and a manual run fails instead — the
+  forgotten-version-bump guard. `gh-action-pypi-publish` stays pinned to a
+  commit SHA instead of the moving `release/v1` tag.
+
+### Fixed
+- **Compose**: `KEKKAI_ADMIN_KEYS` is now passed to the container. Previously
+  the variable was silently ignored by Compose, so key management could only be
+  enabled on a native server.
 
 ### Docs
+- Both READMEs now start from the published container image instead of building
+  from source; the deployment guide (docs/deployment.md / docs/deployment.en.md)
+  adds a GHCR section and keeps Compose for source builds, the semantic addon,
+  and offline installs. The MCP guide documents the release binaries alongside
+  `go install`.
 - Both READMEs document the Python SDK with a PyPI badge; the LangChain
   example installs `kekkai-ai` from PyPI; the SDK README documents the
   versioning policy (independent of server Git tags).
+- The MCP guide (docs/mcp.md / docs/mcp.en.md) explains where the `kekkai`
+  command comes from, how to run the review API natively, and how to keep
+  approver and admin keys away from the gateway's child process; the MCP mail
+  demo has an English README.
 - Internal: the MCP integration design (`docs/internal/plans/2026-12-01-mcp-integration.md`)
   is updated to implementation-ready — open questions resolved with proposals,
   behavior parity with the SDK verified, target release v0.3.0.

@@ -26,6 +26,32 @@
 
 ## 3. オンライン環境で導入する
 
+### 公開イメージ（GHCR）から起動する
+
+ビルドせずに、公開済みのイメージを起動します。`linux/amd64` と `linux/arm64` の両方があります。
+
+```bash
+export KEKKAI_API_KEY=$(openssl rand -hex 32)          # 審査用キー
+export KEKKAI_APPROVER_KEY=$(openssl rand -hex 32)     # 承認用キー
+
+docker run -d --name kekkai --restart unless-stopped \
+  -p 127.0.0.1:8080:8080 \
+  -e KEKKAI_EVALUATOR_KEYS="$KEKKAI_API_KEY" \
+  -e KEKKAI_APPROVER_KEYS="$KEKKAI_APPROVER_KEY" \
+  -v kekkai-data:/data \
+  ghcr.io/shineos/kekkai-ai:v0.3.0
+
+# 準備が整うと {"status":"ok"} が返る
+curl -s http://localhost:8080/readyz
+```
+
+- タグはリリースごとに固定されています（例: `v0.3.0`）。本番では `:latest` ではなくタグを固定してください。更新するときは新しいタグで `docker run` を作り直します。
+- イメージのバージョンは `docker run --rm ghcr.io/shineos/kekkai-ai:v0.3.0 version` で確認できます。
+- API は HTTP です。他のホストから到達させる場合は TLS を前段に置き、公開するポートは必要最小限に絞ってください。
+- データは名前付きボリューム `kekkai-data` に残ります。ホストのディレクトリをバインドマウントすると、実行ユーザー（uid 65532）が書き込めないことがあります（「6. ボリューム」）。
+
+### ソースからビルドする（Docker Compose）
+
 ```bash
 git clone https://github.com/Shineos/kekkai-ai
 cd kekkai-ai
@@ -35,7 +61,7 @@ export KEKKAI_APPROVER_KEY=$(openssl rand -hex 32)     # 承認用キー
 
 docker compose up -d --wait   # 初回はイメージをビルドします。準備が整うと戻ります
 
-# 準備が整ると {"status":"ok"} が返る
+# 準備が整うと {"status":"ok"} が返る
 curl -s http://localhost:8080/readyz
 ```
 
@@ -62,6 +88,7 @@ Slackに承認待ちを通知する場合は、起動する前に `SLACK_WEBHOOK
 | --- | --- | --- | --- |
 | `KEKKAI_API_KEY` | 必須 | なし | 審査用APIキー。未設定の場合は起動しません |
 | `KEKKAI_APPROVER_KEY` | 任意 | なし | 承認用APIキー。未設定の場合、承認APIは誰も利用できません |
+| `KEKKAI_ADMIN_KEYS` | 任意 | なし | 管理者APIキー（キーの発行・失効に使う）。カンマ区切りで複数指定できます。未設定のときはキー管理APIが無効（常に403） |
 | `SLACK_WEBHOOK_URL` | 任意 | なし | SlackのIncoming WebhookのURL。ポリシーで Slack通知を選んだ場合に使います（「9. 運用」の「Slack通知の設定と確認」） |
 | `KEKKAI_SLACK_PROXY_URL` | 任意 | なし | Slack通知をプロキシ経由で送るときのプロキシのURL（例: `http://proxy.example.com:3128`）。外部への接続がプロキシ経由に限られる環境で設定します。未設定なら直接接続します |
 | `KEKKAI_CALLBACK_URL` | 任意 | なし | 承認結果のコールバック（署名つき Webhook）の送信先。`https` のURL。未設定ならコールバックしません（「9. 運用」の「承認結果のコールバック」） |

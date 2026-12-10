@@ -26,25 +26,45 @@ jobs:
   build:
     name: Build sdist / wheel
     runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Check the SDK version is not already on PyPI
+      - name: Check whether this SDK version needs publishing
+        id: check
         run: |
           VERSION=$(python -c "import tomllib; print(tomllib.load(open('sdk/python/pyproject.toml','rb'))['project']['version'])")
-          PUBLISHED=$(curl -sf https://pypi.org/pypi/kekkai-ai/json | python -c "import sys,json; print(json.load(sys.stdin)['info']['version'])" || echo "")
-          if [ "$VERSION" = "$PUBLISHED" ]; then
-            echo "::error::kekkai-ai $VERSION is already on PyPI. Bump 'version' in sdk/python/pyproject.toml before publishing."
-            exit 1
-          fi
-          echo "SDK version: $VERSION (already on PyPI: ${PUBLISHED:-none})"
+          STATUS=$(curl -sS --retry 3 --max-time 30 -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/kekkai-ai/$VERSION/json")
+          case "$STATUS" in
+            200)
+              # 手動実行で公開済みは、ほぼバージョンの上げ忘れなので止める。リリースに付く実行は
+              # SDK を変更していないときの通常の状態なので、警告を出して続行する。
+              if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+                echo "::error::kekkai-ai $VERSION is already on PyPI. Bump 'version' in sdk/python/pyproject.toml before publishing."
+                exit 1
+              fi
+              echo "::warning::kekkai-ai $VERSION is already on PyPI. Publishing is skipped. If sdk/python changed, bump 'version' in sdk/python/pyproject.toml; otherwise this is expected for a release without SDK changes."
+              echo "Publishing skipped: kekkai-ai $VERSION is already on PyPI." >> "$GITHUB_STEP_SUMMARY"
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              ;;
+            404)
+              echo "publish=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::Unexpected PyPI response (HTTP $STATUS) for kekkai-ai $VERSION."
+              exit 1
+              ;;
+          esac
       - name: Build
+        if: steps.check.outputs.publish == 'true'
         run: |
           pip install build
           python -m build sdk/python
       - uses: actions/upload-artifact@v4
+        if: steps.check.outputs.publish == 'true'
         with:
           name: dist
           path: sdk/python/dist/*
@@ -52,6 +72,7 @@ jobs:
   publish:
     name: Publish to PyPI
     needs: build
+    if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:

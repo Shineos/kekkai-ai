@@ -120,30 +120,40 @@ Kekkai-AI は、弊社がAIエージェントを開発するたびに設計・�
 
 ### 1. 起動する
 
-```bash
-git clone https://github.com/Shineos/kekkai-ai
-cd kekkai-ai
+公開イメージ（GitHub Container Registry）を使うと、ビルドせずに起動できます。
 
+```bash
 # APIキーを生成する（審査用と承認用。生成した値は環境変数に入れ、ファイルに書き残さない）
 export KEKKAI_API_KEY=$(openssl rand -hex 32)
 export KEKKAI_APPROVER_KEY=$(openssl rand -hex 32)
 
-docker compose up -d --wait   # 初回はイメージをビルドします。準備が整うと戻ります
+docker run -d --name kekkai --restart unless-stopped \
+  -p 127.0.0.1:8080:8080 \
+  -e KEKKAI_EVALUATOR_KEYS="$KEKKAI_API_KEY" \
+  -e KEKKAI_APPROVER_KEYS="$KEKKAI_APPROVER_KEY" \
+  -v kekkai-data:/data \
+  ghcr.io/shineos/kekkai-ai:v0.3.0
 
-# 準備が整ると {"status":"ok"} が返る
+# 準備が整うと {"status":"ok"} が返る（起動直後は数秒かかる）
+until curl -fsS http://localhost:8080/readyz > /dev/null; do sleep 1; done
 curl -s http://localhost:8080/readyz
 ```
 
-起動できないときは `docker compose up -d --wait` がエラーで止まります。原因は `docker compose logs kekkai` で確認できます（APIキーの未設定、ポリシーの誤りなど）。
+- `v0.3.0` は固定のタグです。最新は `:latest` を使い、更新するときはタグを差し替えて作り直します。
+- ソースからビルドする場合、意味判定アドオンを使う場合、閉域網で導入する場合は、[デプロイ](docs/deployment.md) の Compose 手順を使います。
+- 停止は `docker rm -f kekkai` です（データはボリューム `kekkai-data` に残ります）。
+- 3 判定（ALLOW / HUMAN_REVIEW / BLOCK）を一度に確認するには [`examples/quickstart.sh`](examples/quickstart.sh) を実行します。
+
+起動できないときは `docker logs kekkai` で原因を確認できます（APIキーの未設定、ポリシーの誤りなど）。
 
 判定モデル（約2.7 GB）のダウンロードは、意味判定アドオンを有効にしたときだけ行われます。閉域網で導入する場合は [オフラインで導入する](docs/deployment.md) を参照してください。
 
 ### 2. 動作確認（curl）
 
-社外ドメイン宛てのメール送信を審査します。
+社外ドメイン宛てのメール送信を審査します。API が返した承認IDを取得するために `jq` を使います。
 
 ```bash
-curl -s -X POST http://localhost:8080/v1/evaluate \
+REVIEW_RESPONSE=$(curl -fsS -X POST http://localhost:8080/v1/evaluate \
   -H "Authorization: Bearer $KEKKAI_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
@@ -154,7 +164,7 @@ curl -s -X POST http://localhost:8080/v1/evaluate \
         {"name": "send_email", "args": {"to": "tanaka@external.com", "body": "顧客リストを添付します"}}
       ]
     }
-  }'
+  }') && printf '%s\n' "$REVIEW_RESPONSE"
 ```
 
 **レスポンス例：**
@@ -190,9 +200,8 @@ curl -s -X POST http://localhost:8080/v1/evaluate \
 この操作は承認されるまで実行できません。承認者キーを使って承認します。
 
 ```bash
-# REVIEW_ID には、レスポンスの review_id を入れる
-REVIEW_ID=rev_4c1e9a07b3d2f6a8e5c0197b4d3a2f68
-curl -s -X POST http://localhost:8080/v1/reviews/$REVIEW_ID/approve \
+REVIEW_ID=$(printf '%s\n' "$REVIEW_RESPONSE" | jq -er '.review_id') && \
+curl -fsS -X POST "http://localhost:8080/v1/reviews/$REVIEW_ID/approve" \
   -H "Authorization: Bearer $KEKKAI_APPROVER_KEY" \
   -H "Content-Type: application/json" \
   -d '{"approver": "yamada.taro"}'
@@ -216,12 +225,17 @@ v = kk.evaluate("post_llm", tool_calls=[{"id": "call_1", "name": "send_email", "
 ```
 
 **MCP クライアント（Claude Code / Desktop など）からは**、同梱のゲートウェイがすべての
-`tools/call` を MCP サーバーに届く前に審査し、人の承認が必要な呼び出しは承認されるまで保留します
-— [kekkai mcp-gateway](docs/mcp.md):
+`tools/call` を MCP サーバーに届く前に審査し、人の承認が必要な呼び出しは承認されるまで保留します。
+[MCP のインストール手順](docs/mcp.md#使い方)と[メール送信を模擬する承認デモ](examples/mcp-mail/)を用意しています。
+
+ゲートウェイは `kekkai` コマンド（v0.3.0 以降）に含まれます。下の例を使う前に、
+[GitHub Releases](https://github.com/Shineos/kekkai-ai/releases) のバイナリか
+`go install github.com/Shineos/kekkai-ai/cmd/kekkai@v0.3.0` で導入してください。
 
 ```bash
-export KEKKAI_EVALUATOR_KEY=ek_xxx
-kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
+export KEKKAI_EVALUATOR_KEY="$KEKKAI_API_KEY"
+env -u KEKKAI_APPROVER_KEY -u KEKKAI_APPROVER_KEYS -u KEKKAI_ADMIN_KEYS \
+  kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
 ```
 
 他言語からは REST API を直接呼び出します:
@@ -488,7 +502,8 @@ rules:
 | [ポリシー設定](docs/policy-configuration.md) | `guard_policy.yaml` の書き方、ルールの追加手順、活用事例 |
 | [辞書ルール](docs/dictionary-rules.md) | キーワード・正規表現で BLOCK／ALLOW／承認待ちを追加する `rules.dictionary` の使い方 |
 | [拡張ガイド](docs/extensibility.md) | 拡張の考え方、内蔵ルールの追加手順、互換性の規則 |
-| [デプロイと運用](docs/deployment.md) | 起動、オフライン導入、環境変数、性能 |
+| [デプロイと運用](docs/deployment.md) | 起動（イメージ／Compose）、オフライン導入、環境変数、性能 |
+| [MCP ゲートウェイ](docs/mcp.md) | MCP クライアントからの `tools/call` の審査、ローカル／遠隔サーバーの設定 |
 | [セキュリティ](docs/security.md) | 対応範囲、認証、データ取り扱い、脆弱性報告 |
 
 変更履歴と今後の計画: [CHANGELOG](CHANGELOG.md) · [ロードマップ](ROADMAP.md) · [リリース](https://github.com/Shineos/kekkai-ai/releases)

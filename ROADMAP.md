@@ -22,6 +22,15 @@ here matters to you.
 - **API key issuance** — admin keys can issue / list / revoke evaluator and
   approver keys with labels, from the admin UI or the API; revocation is
   instant and every change is written to the audit log
+- **MCP mail demo** — a simulated mail tool and a smoke test that exercise
+  hold → approve / reject through the real gateway
+  ([examples/mcp-mail](examples/mcp-mail))
+- **Release binaries** — prebuilt `kekkai` for Linux and macOS (AMD64 / ARM64)
+  attached to each [GitHub Release](https://github.com/Shineos/kekkai-ai/releases)
+- **Container image** — `ghcr.io/shineos/kekkai-ai` for Linux AMD64 / ARM64,
+  published per release with the admin UI and the default policy
+- **Three-minute quickstart** — [`examples/quickstart.sh`](examples/quickstart.sh)
+  starts the published image and shows ALLOW / HUMAN_REVIEW / BLOCK
 
 ## Next
 

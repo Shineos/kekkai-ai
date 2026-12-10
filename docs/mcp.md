@@ -21,24 +21,44 @@ kekkai mcp-gateway ── 審査 ──> Kekkai-AI（別プロセス、オンプ
 
 前提:
 
-1. Kekkai-AI サーバーが動いていること（`docker compose up -d --wait` など）
-2. **`kekkai` コマンド（mcp-gateway が含まれる版）をクライアント側に導入**:
+1. Kekkai-AI サーバーが動いていること（`docker compose up -d --wait` など）。Compose で起動した場合、審査用キーは `KEKKAI_API_KEY` に設定した値です。
+
+   [GitHub Releases](https://github.com/Shineos/kekkai-ai/releases) のバイナリ（v0.3.0 以降）をネイティブで起動する場合は、展開先で次を実行します（ポート 8080 が空いている必要があります）。
 
    ```bash
-   # mcp-gateway は v0.3.0 以降に含まれます。
-   # タグが古い（v0.1.x）と「知らないコマンドです: mcp-gateway」になります。
-   go install github.com/Shineos/kekkai-ai/cmd/kekkai@latest
+   export KEKKAI_EVALUATOR_KEYS="$(openssl rand -hex 32)"
+   export KEKKAI_APPROVER_KEYS="$(openssl rand -hex 32)"
+   # 生成したキーを表示します。審査用キーはゲートウェイの起動に、承認用キーは管理画面へのサインインに使います。
+   printf 'evaluator: %s\napprover:  %s\n' "$KEKKAI_EVALUATOR_KEYS" "$KEKKAI_APPROVER_KEYS"
+   KEKKAI_POLICY_PATH="$PWD/guard_policy.yaml" KEKKAI_DB_PATH="$PWD/kekkai.db" \
+     KEKKAI_LISTEN_ADDR=127.0.0.1:8080 ./kekkai serve
    ```
 
-   （v0.3.0 タグが無い間は `@main` か、リポジトリをビルドしてください）
+   サーバーはこのシェルで動き続けるため、ゲートウェイは別のシェルで起動します。
 
-必須なのは `--kekkai-url`（既定値あり）と `--` 以降の対象コマンドだけです。まずは最小の形:
+2. **ゲートウェイを実行するホストに `kekkai` コマンドを導入**。v0.2.0 までのタグにはゲートウェイが含まれていません。
+
+   ```bash
+   go install github.com/Shineos/kekkai-ai/cmd/kekkai@v0.3.0
+   kekkai version
+   ```
+
+   [GitHub Releases](https://github.com/Shineos/kekkai-ai/releases) の `linux` / `macOS`（AMD64・ARM64）のバイナリにも `kekkai` が同梱されています。Go を入れずに使う場合はこちらを展開してください。
+
+   `kekkai` は `GOBIN`、未設定の場合は `$(go env GOPATH)/bin` に入ります。`kekkai version` で導入したバージョンを確認できます（`@main` で入れたときは、タグとコミット位置から作られる擬似バージョンになります。例: `v0.2.1-0.2026…`）。v0.3.0 以降、または `@main` ならゲートウェイが含まれています（`kekkai help` に `mcp-gateway` と表示されます）。
+
+   `go install` で入れた `kekkai` はゲートウェイとして使ってください。`serve` も動きますが、管理画面のアセットは同梱されません（ビルド成果物はリポジトリに含めていないため）。管理画面は Compose か、[GitHub Releases](https://github.com/Shineos/kekkai-ai/releases) のバイナリで使います。Releases のバイナリには管理画面が同梱されているため、ゲートウェイとサーバーの両方に使えます。macOS でダウンロードしたバイナリが検疫されて起動できない場合は、`xattr -d com.apple.quarantine ./kekkai` を実行してください。
+
+ゲートウェイには審査用キーと `--` 以降の対象コマンドが必要です。Compose で起動した場合は `KEKKAI_API_KEY` の値を、ネイティブで起動した場合は上で表示した審査用キーを `KEKKAI_EVALUATOR_KEY` に設定します。承認を試すには、実際にはメールを送信しない [MCP デモ](../examples/mcp-mail/)を使えます。
+
+ゲートウェイが起動する子プロセスは環境変数を引き継ぐため、承認用・管理者用キーは子プロセスに渡さないでください。クイックスタートのシェルでは `KEKKAI_APPROVER_KEY` が設定されているため、次の例は `env -u` で外してから起動しています。
 
 ```bash
-export KEKKAI_EVALUATOR_KEY=ek_xxx   # argv は ps で見えるため、キーは環境変数を推奨
+export KEKKAI_EVALUATOR_KEY="$KEKKAI_API_KEY"
 
 # Kekkai サーバーが同じホスト（既定の http://127.0.0.1:8080）で動いている場合:
-kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
+env -u KEKKAI_APPROVER_KEY -u KEKKAI_APPROVER_KEYS -u KEKKAI_ADMIN_KEYS \
+  kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
 ```
 
 フラグをすべて指定する例（遠隔の MCP サーバーを守るときは、[例2](#例2-遠隔ホスト上の-mcp-サーバーを守る推奨クライアントの設定は1行) の1行形が推奨です）:
@@ -64,11 +84,13 @@ Claude Code から使う（`claude mcp add` 相当の設定）:
       "type": "stdio",
       "command": "kekkai",
       "args": ["mcp-gateway", "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/tmp"],
-      "env": { "KEKKAI_EVALUATOR_KEY": "ek_xxx" }
+      "env": { "KEKKAI_EVALUATOR_KEY": "YOUR_EVALUATOR_KEY" }
     }
   }
 }
 ```
+
+クライアントの設定から起動するゲートウェイも同じく環境変数を引き継ぐため、承認用・管理者用キーを設定したシェルからクライアントを起動しないでください。
 
 ### フラグ
 
@@ -90,10 +112,10 @@ Claude Code の設定（`mcpServers`）の各フィールドと、本番での�
 | --- | --- | --- |
 | `<サーバー名>` | **任意の名前**（Claude Code 上の表示名）。例のように `kekkai-mcp-server` のほか、用途が分かる名前（`guarded-filesystem` など）を付けられる。設定内で一意であること。**接続先のホスト名である必要はない**（接続に使われるのは `command` と `args`） | 自分で決める |
 | `type` | 常に `"stdio"` | — |
-| `command` | **クライアント側の PC にある kekkai バイナリ**。`go install github.com/Shineos/kekkai-ai/cmd/kekkai@latest` で導入し、PATH 上の `kekkai` を指定するのが本番の標準 | `go install` またはリリースページのバイナリ |
+| `command` | ゲートウェイをローカルで実行する場合は PATH 上の `kekkai`。遠隔ホストで実行する場合は例2の `ssh` | [インストール手順](#使い方) |
 | `args` の `"mcp-gateway"` 以降 | **守りたい MCP サーバーの起動コマンド**。普段 Claude Code に設定しているそのサーバーの `command` と `args` を、`--` の後にそのまま移動する（例: `npx -y @modelcontextprotocol/server-filesystem /tmp`） | 既存のその MCP サーバーの設定 |
 | `args` の `--kekkai-url` | 審査 API の URL。**ゲートウェイから到達できるアドレス**を指定します（例: `http://kekkai.internal.example.com:8080`）。遠隔ホストの MCP サーバーを守る場合は、**ゲートウェイごとホストに置く例2が推奨** — このフラグはホスト上のループバックアドレスを指すだけでよく、ポート転送も不要 | Kekkai-AI サーバーのデプロイ構成 |
-| `env` の `KEKKAI_EVALUATOR_KEY` | **管理画面（`/admin/` の「キー管理」タブ）で発行した審査用キー**（`ek_` で始まる）。ラベルには用途を入れる（例: `mcp-gateway@client-pc`）。平文は発行時に一度だけ表示されるので、そこでコピーして設定に貼る。失効・再発行は同じ画面から | 管理画面での発行（発行には管理者キーが必要） |
+| `env` の `KEKKAI_EVALUATOR_KEY` | サーバーに設定した審査用キー。ゲートウェイ専用のキーを発行する場合は、`KEKKAI_ADMIN_KEYS` を設定して管理画面（`/admin/` の「キー管理」タブ）を使う | Compose の `KEKKAI_API_KEY`、サーバーの `KEKKAI_EVALUATOR_KEYS` のいずれか、または管理画面で発行したキー |
 
 ### 例1: 同じ PC 上の MCP サーバーを守る（最も一般的）
 
@@ -108,7 +130,7 @@ Claude Code の設定（`mcpServers`）の各フィールドと、本番での�
         "--kekkai-url", "http://kekkai.internal.example.com:8080",
         "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/tmp"
       ],
-      "env": { "KEKKAI_EVALUATOR_KEY": "ek_…" }
+      "env": { "KEKKAI_EVALUATOR_KEY": "YOUR_EVALUATOR_KEY" }
     }
   }
 }
@@ -130,8 +152,7 @@ MCP サーバーを遠隔ホストで実行するときは、**ゲートウェ�
 
 3. 守りたい MCP サーバー本体（上の例では `mcp_server.py`）
 
-審査用キーは、管理画面（`/admin/` の「キー管理」タブ）で発行したものを `.evaluator-key`
-（chmod 600）に保存します。
+サーバーで有効な審査用キーを `.evaluator-key`（chmod 600）に保存します。
 
 クライアントの設定は **ssh の1行だけ**。クライアント PC に kekkai バイナリは不要で、
 審査 API がループバック待受けでもトンネルも不要です（ゲートウェイが同一ホスト内で
@@ -149,8 +170,8 @@ MCP サーバーを遠隔ホストで実行するときは、**ゲートウェ�
 }
 ```
 
-キーの失効・再発行は管理画面で行い、ホスト側のキーファイルを差し替えます。クライアント PC
-の設定にキーを置かないため、設定ファイルを共有してもキーが漏れません。
+管理画面で発行したキーの失効・再発行は同じ画面で行います。キーを交換したらホスト側の
+キーファイルを差し替えます。キーはホスト側で管理します。
 
 ## 判定ごとの振る舞い
 

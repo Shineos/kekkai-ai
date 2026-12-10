@@ -1,0 +1,115 @@
+# コンテナイメージを GHCR に公開する。
+# リリース（published）で linux/amd64 と linux/arm64 のイメージを push し、
+# push したイメージをその場で起動して、審査 API・管理画面・ゲートウェイの smoke まで通す。
+name: Publish container image
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    name: Build, push, and verify the image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ github.event.release.tag_name || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # GHCR のイメージ名は小文字だけを受け付ける（github.repository は Shineos/kekkai-ai）。
+      - name: Set the image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Derive tags and labels
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=ref,event=tag
+            type=raw,value=latest,enable=${{ github.event_name == 'release' }}
+            type=sha,format=short,enable=${{ github.event_name == 'workflow_dispatch' }}
+          labels: |
+            org.opencontainers.image.title=Kekkai-AI
+            org.opencontainers.image.description=On-premises guardrail engine for AI agents
+            org.opencontainers.image.licenses=MIT
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            VERSION=${{ env.VERSION }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # 公開したイメージをそのまま起動して確認する。ビルドだけでは、実行段の権限や
+      # バージョンの埋め込み、管理画面の同梱、ゲートウェイの同梱までは分からない。
+      - name: Verify the published image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          image="$IMAGE@$DIGEST"
+          echo "verifying $image"
+
+          # マルチアーチのインデックスに両方のプラットフォームが含まれること。
+          index=$(docker buildx imagetools inspect "$image")
+          grep -q 'linux/amd64' <<< "$index"
+          grep -q 'linux/arm64' <<< "$index"
+
+          evaluator=$(openssl rand -hex 32)
+          approver=$(openssl rand -hex 32)
+          docker run -d --rm --name kekkai-image-verify \
+            -p 127.0.0.1:18080:8080 \
+            -e KEKKAI_EVALUATOR_KEYS="$evaluator" \
+            -e KEKKAI_APPROVER_KEYS="$approver" \
+            "$image"
+          cleanup() {
+            docker logs kekkai-image-verify || true
+            docker rm -f kekkai-image-verify || true
+          }
+          trap cleanup EXIT
+
+          for attempt in {1..60}; do
+            if curl -fsS --max-time 1 http://127.0.0.1:18080/readyz > /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18080/readyz
+          curl -fsS http://127.0.0.1:18080/admin/ | grep -q 'id="root"'
+
+          # イメージに入っているバイナリを取り出して、バージョンとゲートウェイを確認する。
+          docker create --name kekkai-image-extract "$image" > /dev/null
+          docker cp kekkai-image-extract:/kekkai "$RUNNER_TEMP/kekkai"
+          docker rm kekkai-image-extract > /dev/null
+          chmod +x "$RUNNER_TEMP/kekkai"
+          test "$("$RUNNER_TEMP/kekkai" version)" = "kekkai $VERSION"
+
+          KEKKAI_EVALUATOR_KEY="$evaluator" KEKKAI_APPROVER_KEY="$approver" \
+            python3 examples/mcp-mail/smoke.py \
+              --kekkai "$RUNNER_TEMP/kekkai" --url http://127.0.0.1:18080
+
+          docker exec kekkai-image-verify /kekkai audit verify
