@@ -126,7 +126,22 @@ func TestReviewListFilters(t *testing.T) {
 	v := g.json(t)
 	first := v["reviews"].([]any)[0].(map[string]any)
 	id, _ := first["review_id"].(string)
-	createdAt, _ := first["created_at"].(string)
+
+	// 3 件が秒の境界をまたぐことがあるため、実際の作成時刻の最小・最大を使う。
+	// 端の値は実在するので、境界を含むこと（>= / <=）も同時に確かめられる。
+	var minTS, maxTS string
+	for _, item := range v["reviews"].([]any) {
+		ts, _ := item.(map[string]any)["created_at"].(string)
+		if minTS == "" || ts < minTS {
+			minTS = ts
+		}
+		if maxTS == "" || ts > maxTS {
+			maxTS = ts
+		}
+	}
+	if minTS == "" {
+		t.Fatal("created_at を取得できませんでした")
+	}
 
 	// 承認IDの前方一致。
 	total := func(query string) float64 {
@@ -151,12 +166,18 @@ func TestReviewListFilters(t *testing.T) {
 		}
 	}
 
-	// 作成時刻の範囲。境界を含む。
-	if g := h.do(http.MethodGet, "/v1/reviews?created_after="+createdAt+"&created_before="+createdAt, approverKey, ""); g.status != http.StatusOK {
+	// 作成時刻の範囲。境界を含む（端の値は実在する）。
+	if g := h.do(http.MethodGet, "/v1/reviews?created_after="+minTS+"&created_before="+maxTS, approverKey, ""); g.status != http.StatusOK {
 		t.Fatalf("created の範囲: %d %s", g.status, g.body)
 	}
-	if n := total("?created_after=" + createdAt + "&created_before=" + createdAt); n != 3 {
+	if n := total("?created_after=" + minTS + "&created_before=" + maxTS); n != 3 {
 		t.Errorf("作成時刻の範囲: total=%v", n)
+	}
+	if n := total("?created_after=" + minTS); n != 3 {
+		t.Errorf("作成時刻の下限（境界を含む）: total=%v", n)
+	}
+	if n := total("?created_before=" + maxTS); n != 3 {
+		t.Errorf("作成時刻の上限（境界を含む）: total=%v", n)
 	}
 	if n := total("?created_after=2027-01-01T00:00:00Z"); n != 0 {
 		t.Errorf("未来の作成時刻: total=%v", n)
