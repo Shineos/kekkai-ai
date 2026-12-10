@@ -11,6 +11,8 @@ RUN npm run build
 FROM golang:1.26-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab AS build
 ARG TARGETOS
 ARG TARGETARCH
+# リリースのイメージでは、release-image ワークフローがタグを渡す（例: v0.3.0）。
+ARG VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -21,7 +23,7 @@ COPY internal/ internal/
 COPY --from=web /web/dist/ internal/admin/static/
 # CGO を使わず、静的なバイナリにする（実行段のイメージに libc がなくても動く）。
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
-    go build -trimpath -ldflags="-s -w" -o /out/kekkai ./cmd/kekkai
+    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/kekkai ./cmd/kekkai
 # 実行段の /data の所有者を実行ユーザーに合わせるために空のディレクトリを用意する。
 RUN mkdir /out/data
 
