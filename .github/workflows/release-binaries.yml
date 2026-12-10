@@ -29,26 +29,36 @@ jobs:
           npm ci
           npm run build
           sh sync-dist.sh
-      - name: Package Linux and macOS CLI and server
+      - name: Package the CLI and server
         run: |
           if [[ ! "$KEKKAI_RELEASE_REF" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; then
             echo "::error::Use a release tag containing only letters, numbers, dots, underscores and hyphens."
             exit 1
           fi
           mkdir -p release-assets
+          assets_dir="$PWD/release-assets"
           package_dir=$(mktemp -d)
           trap 'rm -rf "$package_dir"' EXIT
           cp guard_policy.yaml LICENSE "$package_dir/"
-          for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+          for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
             os=${platform%/*}
             arch=${platform#*/}
+            binary=kekkai
+            if [ "$os" = "windows" ]; then
+              binary=kekkai.exe
+            fi
             CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build \
-              -trimpath -ldflags="-s -w -X main.version=$KEKKAI_RELEASE_REF" -o "$package_dir/kekkai" ./cmd/kekkai
-            tar -czf "release-assets/kekkai_${KEKKAI_RELEASE_REF}_${os}_${arch}.tar.gz" \
-              -C "$package_dir" kekkai guard_policy.yaml LICENSE
+              -trimpath -ldflags="-s -w -X main.version=$KEKKAI_RELEASE_REF" -o "$package_dir/$binary" ./cmd/kekkai
+            if [ "$os" = "windows" ]; then
+              ( cd "$package_dir" && zip -q "$assets_dir/kekkai_${KEKKAI_RELEASE_REF}_${os}_${arch}.zip" "$binary" guard_policy.yaml LICENSE )
+            else
+              tar -czf "$assets_dir/kekkai_${KEKKAI_RELEASE_REF}_${os}_${arch}.tar.gz" \
+                -C "$package_dir" "$binary" guard_policy.yaml LICENSE
+            fi
+            rm -f "$package_dir/$binary"
           done
-          cd release-assets
-          sha256sum ./*.tar.gz > SHA256SUMS
+          cd "$assets_dir"
+          sha256sum ./*.tar.gz ./*.zip > SHA256SUMS
       - name: Test the packaged server and gateway
         run: |
           package_dir=$(mktemp -d)
@@ -94,4 +104,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           KEKKAI_RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$KEKKAI_RELEASE_TAG" release-assets/*.tar.gz release-assets/SHA256SUMS --clobber
+        run: gh release upload "$KEKKAI_RELEASE_TAG" release-assets/*.tar.gz release-assets/*.zip release-assets/SHA256SUMS --clobber

@@ -4,6 +4,25 @@ All notable changes to Kekkai-AI are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [SemVer](https://semver.org/).
 
+## Unreleased
+
+### Added
+- **Windows binaries** — the release archives now include `windows/amd64` and
+  `windows/arm64` as zips with `kekkai.exe`, the default policy, and the license.
+- **Compose with the published image** — `docker-compose.image.yml` swaps the
+  locally built image for `ghcr.io/shineos/kekkai-ai` without changing the rest
+  of the Compose settings (`KEKKAI_IMAGE_TAG` pins the tag).
+
+### Changed
+- **MCP gateway child environment** — the gateway no longer passes `KEKKAI_*`
+  environment variables to the MCP server it launches, so the evaluator,
+  approver, and admin keys are not visible to the guarded process. Use
+  `--pass-env NAME` for variables the server needs, or `--inherit-env` to
+  restore the previous full inheritance. The READMEs and the MCP guide no
+  longer ask for `env -u`.
+- **Image build** — the admin UI is built on Node 22, matching CI and the
+  release workflows.
+
 ## v0.3.0 — 2026-12-10
 
 ### Added

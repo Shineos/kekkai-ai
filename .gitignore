@@ -43,6 +43,7 @@ web/admin/dist/
 # ---- ローカルの作業ディレクトリ ----
 .omc/
 .claude/
+.zcode/
 
 # ---- 管理画面のビルド成果物（docker build がイメージ内で生成する。git には含めない）----
 internal/admin/static/assets/

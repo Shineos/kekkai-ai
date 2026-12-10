@@ -17,6 +17,16 @@ import (
 )
 
 // mcpGatewayCommand は、`kekkai mcp-gateway` サブコマンド:
+// envList は、繰り返し指定できる --pass-env の値。
+type envList struct{ names []string }
+
+func (e *envList) String() string { return strings.Join(e.names, ",") }
+
+func (e *envList) Set(value string) error {
+	e.names = append(e.names, strings.TrimSpace(value))
+	return nil
+}
+
 // MCP クライアントと対象 MCP サーバーの間に立ち、tools/call を Kekkai-AI で審査してから通す。
 //
 // 使い方:
@@ -24,6 +34,7 @@ import (
 //	kekkai mcp-gateway [--kekkai-url URL] [--review-timeout-ms 30000] ... -- <対象サーバーのコマンド...>
 //
 // 審査用キーは KEKKAI_EVALUATOR_KEY 環境変数を推奨（argv は ps で見えるため）。
+// 子プロセスには KEKKAI_* 環境変数を渡さない（--pass-env で個別に許可、--inherit-env で全継承）。
 func mcpGatewayCommand(args []string) int {
 	fs := flag.NewFlagSet("kekkai mcp-gateway", flag.ContinueOnError)
 	kekkaiURL := fs.String("kekkai-url", "http://127.0.0.1:8080", "審査 API の URL")
@@ -33,6 +44,9 @@ func mcpGatewayCommand(args []string) int {
 	maxMessageBytes := fs.Int("max-message-bytes", 256*1024, "1 メッセージ（行）の上限（バイト）")
 	maxConcurrentHolds := fs.Int("max-concurrent-holds", 32, "同時保留の上限")
 	metricsListen := fs.String("metrics-listen", "", "メトリクスの待受アドレス（省略時無効。127.0.0.1 のみ許可）")
+	passEnv := &envList{}
+	fs.Var(passEnv, "pass-env", "子プロセスに渡す環境変数（複数回指定できます）")
+	inheritEnv := fs.Bool("inherit-env", false, "子プロセスにゲートウェイの環境変数をすべて継承させます（既定は KEKKAI_* を除く）")
 	fs.SetOutput(os.Stderr)
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -41,6 +55,12 @@ func mcpGatewayCommand(args []string) int {
 	if len(command) == 0 {
 		fmt.Fprintln(os.Stderr, "使い方: kekkai mcp-gateway [フラグ...] -- <対象 MCP サーバーのコマンドと引数...>")
 		return 2
+	}
+	for _, name := range passEnv.names {
+		if !mcp.ValidEnvName(name) {
+			fmt.Fprintf(os.Stderr, "mcp: --pass-env の環境変数名が不正です: %q\n", name)
+			return 2
+		}
 	}
 	key := strings.TrimSpace(*evaluatorKey)
 	if key == "" {
@@ -60,6 +80,7 @@ func mcpGatewayCommand(args []string) int {
 		MaxMessageBytes:    *maxMessageBytes,
 		MaxConcurrentHolds: *maxConcurrentHolds,
 		Command:            command,
+		Env:                mcp.ChildEnvironment(os.Environ(), passEnv.names, *inheritEnv),
 		Metrics:            mcp.NewMetrics(),
 	}
 	if err := startMetrics(*metricsListen, cfg.Metrics); err != nil {

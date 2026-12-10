@@ -15,17 +15,15 @@ evaluator key is the `KEKKAI_API_KEY` you set when starting the stack.
 ```sh
 # Run from the repository root
 export KEKKAI_EVALUATOR_KEY="$KEKKAI_API_KEY"
-env -u KEKKAI_APPROVER_KEY -u KEKKAI_APPROVER_KEYS -u KEKKAI_ADMIN_KEYS \
-  kekkai mcp-gateway --review-timeout-ms 120000 -- python3 "$PWD/examples/mcp-mail/server.py"
+kekkai mcp-gateway --review-timeout-ms 120000 -- python3 "$PWD/examples/mcp-mail/server.py"
 ```
 
 This is the stdio command an MCP client launches. Put the same command and arguments in
 the client's config and pass the evaluator key in the environment. For a remote host, the
 SSH example in the [MCP guide](../../docs/mcp.en.md) works.
 
-The gateway's child process inherits its environment, so the command above removes the
-approver and admin keys with `env -u` before starting. When launching from a client
-config, start the client from a shell where those keys are not set.
+The gateway does not pass `KEKKAI_*` variables to the child process, so starting it from a
+shell that has approver or admin keys set is fine (unless `--inherit-env` is used).
 
 1. Ask the client to send mail to `demo@example.co.jp` with the subject "Internal test".
    When allowed, the tool returns the simulated result.

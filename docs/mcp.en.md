@@ -44,9 +44,9 @@ Prerequisites:
    kekkai version
    ```
 
-   The [GitHub Releases](https://github.com/Shineos/kekkai-ai/releases) tarballs for
-   Linux and macOS (AMD64 and ARM64) also contain `kekkai`; unpack one if you do not
-   want to install Go.
+   The [GitHub Releases](https://github.com/Shineos/kekkai-ai/releases) archives for
+   Linux, macOS, and Windows (AMD64 and ARM64) also contain `kekkai`; the Windows
+   archive is a zip with `kekkai.exe`. Unpack one if you do not want to install Go.
 
    Go installs `kekkai` in `GOBIN`, or in `$(go env GOPATH)/bin` when `GOBIN` is unset.
    `kekkai version` shows the version you installed (a `@main` build reports a
@@ -66,16 +66,16 @@ The gateway requires an evaluator key and the target command after `--`. With Co
 printed above. The [MCP mail demo](../examples/mcp-mail/README.en.md) lets you try approvals
 with simulated mail.
 
-The gateway's child process inherits its environment, so keep approver and admin keys away
-from it. The quick-start shell has `KEKKAI_APPROVER_KEY` set, so the example below removes
-those keys with `env -u` before starting the gateway.
+The gateway does not pass `KEKKAI_*` environment variables to the child process. Neither the
+evaluator key nor approver/admin keys are visible to the MCP server, so starting the gateway
+from a shell that has the approver key set is fine. Use `--pass-env NAME` for any variable the
+child needs, or `--inherit-env` to restore the old full inheritance.
 
 ```bash
 export KEKKAI_EVALUATOR_KEY="$KEKKAI_API_KEY"
 
 # When the Kekkai server runs on the same host (the default http://127.0.0.1:8080):
-env -u KEKKAI_APPROVER_KEY -u KEKKAI_APPROVER_KEYS -u KEKKAI_ADMIN_KEYS \
-  kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
+kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
 ```
 
 Full-flag example (for a remote MCP server, the [one-line setup](#example-2-guarding-an-mcp-server-on-a-remote-host-recommended--the-client-config-is-one-line) is recommended instead):
@@ -108,8 +108,8 @@ Using it from Claude Code (the `claude mcp add` equivalent):
 }
 ```
 
-A gateway launched from a client's config inherits the client's environment in the same
-way, so do not start the client from a shell where approver or admin keys are set.
+A gateway launched from a client's config also keeps `KEKKAI_*` away from the child process
+(unless `--inherit-env` is set).
 
 ### Flags
 
@@ -122,6 +122,8 @@ way, so do not start the client from a shell where approver or admin keys are se
 | `--max-message-bytes` | 262144 | Per-message size limit; oversized messages get a JSON-RPC error |
 | `--max-concurrent-holds` | 32 | Cap on concurrently held calls; excess is refused immediately |
 | `--metrics-listen` | (off) | Address for `/metrics`. **Loopback only** (no auth) |
+| `--pass-env` | (none) | Environment variable name to pass to the child; repeatable. `KEKKAI_*` is not passed by default |
+| `--inherit-env` | off | Pass the gateway's whole environment to the child (takes precedence over `--pass-env`) |
 
 ## What goes in each config field
 
