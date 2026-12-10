@@ -61,12 +61,14 @@ KEKKAI_IMAGE_TAG=v0.3.0 docker compose \
 
 ### Verify the signature and SBOM
 
-Every published image is signed with cosign (keyless, using GitHub Actions OIDC), and a
-CycloneDX SBOM is attached to the image as an attestation. The SBOM and the Trivy scan
-results are also attached to each [GitHub Release](https://github.com/Shineos/kekkai-ai/releases).
+Images published from v0.3.1 onwards are signed with cosign (keyless, using GitHub Actions
+OIDC), and a CycloneDX SBOM is attached to the image as an attestation. The SBOM and the
+Trivy scan results are also attached to each
+[GitHub Release](https://github.com/Shineos/kekkai-ai/releases). v0.3.0 predates signing, so
+the checks below do not apply to it.
 
 ```bash
-IMAGE=ghcr.io/shineos/kekkai-ai:v0.3.0
+IMAGE=ghcr.io/shineos/kekkai-ai:v0.3.1
 cosign verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github.com/Shineos/kekkai-ai/' "$IMAGE"
