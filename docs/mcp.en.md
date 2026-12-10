@@ -22,25 +22,59 @@ The Kekkai-AI principle is unchanged — it only returns verdicts. **Enforcement
 
 Prerequisites:
 
-1. A running Kekkai-AI server (`docker compose up -d --wait`)
-2. **The `kekkai` command on the client machine** (the build that includes mcp-gateway):
+1. A running Kekkai-AI server (`docker compose up -d --wait`). With Compose, the evaluator key is the value you set as `KEKKAI_API_KEY`.
+
+   To run the server natively from a [GitHub Releases](https://github.com/Shineos/kekkai-ai/releases) binary (v0.3.0 and later), run the following from the extracted directory (port 8080 must be free):
 
    ```bash
-   # mcp-gateway ships in v0.3.0 and later.
-   # Older tags fail with: unknown command: mcp-gateway
-   go install github.com/Shineos/kekkai-ai/cmd/kekkai@latest
+   export KEKKAI_EVALUATOR_KEYS="$(openssl rand -hex 32)"
+   export KEKKAI_APPROVER_KEYS="$(openssl rand -hex 32)"
+   # Show the generated keys. The evaluator key starts the gateway; the approver key signs in to the admin UI.
+   printf 'evaluator: %s\napprover:  %s\n' "$KEKKAI_EVALUATOR_KEYS" "$KEKKAI_APPROVER_KEYS"
+   KEKKAI_POLICY_PATH="$PWD/guard_policy.yaml" KEKKAI_DB_PATH="$PWD/kekkai.db" \
+     KEKKAI_LISTEN_ADDR=127.0.0.1:8080 ./kekkai serve
    ```
 
-   (Until the v0.3.0 tag exists, use `@main` or build from the repository.)
+   The server keeps running in this shell, so start the gateway in a separate shell.
 
-Only `--kekkai-url` (it has a default) and the target command after `--` are required.
-The minimal form first:
+2. **The `kekkai` command on the host that runs the gateway.** Tags through v0.2.0 predate the gateway.
+
+   ```bash
+   go install github.com/Shineos/kekkai-ai/cmd/kekkai@v0.3.0
+   kekkai version
+   ```
+
+   The [GitHub Releases](https://github.com/Shineos/kekkai-ai/releases) tarballs for
+   Linux and macOS (AMD64 and ARM64) also contain `kekkai`; unpack one if you do not
+   want to install Go.
+
+   Go installs `kekkai` in `GOBIN`, or in `$(go env GOPATH)/bin` when `GOBIN` is unset.
+   `kekkai version` shows the version you installed (a `@main` build reports a
+   pseudo-version derived from the latest tag and the commit, such as `v0.2.1-0.2026…`).
+   v0.3.0 and later, and `@main`, include the gateway (`kekkai help` lists `mcp-gateway`).
+
+   Use a `go install` build as the gateway only. `kekkai serve` also runs, but the admin UI
+   assets are not embedded (build artifacts are not part of the repository). Use the admin UI
+   from Compose or from a [GitHub Releases](https://github.com/Shineos/kekkai-ai/releases)
+   binary, which embeds it and can serve as both the gateway and the server. On macOS, a
+   downloaded binary may be quarantined; if it is refused, run
+   `xattr -d com.apple.quarantine ./kekkai`.
+
+The gateway requires an evaluator key and the target command after `--`. With Compose, set
+`KEKKAI_EVALUATOR_KEY` to your `KEKKAI_API_KEY`; with a native server, use the evaluator key
+printed above. The [MCP mail demo](../examples/mcp-mail/README.en.md) lets you try approvals
+with simulated mail.
+
+The gateway's child process inherits its environment, so keep approver and admin keys away
+from it. The quick-start shell has `KEKKAI_APPROVER_KEY` set, so the example below removes
+those keys with `env -u` before starting the gateway.
 
 ```bash
-export KEKKAI_EVALUATOR_KEY=ek_xxx   # prefer the env var; argv is visible via ps
+export KEKKAI_EVALUATOR_KEY="$KEKKAI_API_KEY"
 
 # When the Kekkai server runs on the same host (the default http://127.0.0.1:8080):
-kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
+env -u KEKKAI_APPROVER_KEY -u KEKKAI_APPROVER_KEYS -u KEKKAI_ADMIN_KEYS \
+  kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
 ```
 
 Full-flag example (for a remote MCP server, the [one-line setup](#example-2-guarding-an-mcp-server-on-a-remote-host-recommended--the-client-config-is-one-line) is recommended instead):
@@ -67,11 +101,14 @@ Using it from Claude Code (the `claude mcp add` equivalent):
       "type": "stdio",
       "command": "kekkai",
       "args": ["mcp-gateway", "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/tmp"],
-      "env": { "KEKKAI_EVALUATOR_KEY": "ek_xxx" }
+      "env": { "KEKKAI_EVALUATOR_KEY": "YOUR_EVALUATOR_KEY" }
     }
   }
 }
 ```
+
+A gateway launched from a client's config inherits the client's environment in the same
+way, so do not start the client from a shell where approver or admin keys are set.
 
 ### Flags
 
@@ -93,10 +130,10 @@ Each field of the `mcpServers` entry and how to choose its value in production:
 | --- | --- | --- |
 | `<server name>` | **A display name of your choice** shown in Claude Code (`kekkai-guarded-tools`, a host name, anything) | You decide |
 | `type` | Always `"stdio"` | — |
-| `command` | **The kekkai binary on the client machine.** Install it with `go install github.com/Shineos/kekkai-ai/cmd/kekkai@latest` and use `kekkai` from your PATH | `go install` or the release page |
+| `command` | `kekkai` on your PATH for a local gateway, or `ssh` as shown in example 2 for a remote gateway | [Installation steps](#usage) |
 | `"mcp-gateway"` and after it in `args` | **The launch command of the MCP server you want guarded.** Move the `command` and `args` you already configured for that server to after `--` (e.g. `npx -y @modelcontextprotocol/server-filesystem /tmp`) | That MCP server's existing config |
 | `--kekkai-url` | The review API URL, **reachable from the gateway** (e.g. `http://kekkai.internal.example.com:8080`). For a remote MCP server, **the recommended setup puts the gateway on that host** (example 2) — this flag then only points at the host's loopback address, with no port forwards | Your Kekkai-AI deployment |
-| `env.KEKKAI_EVALUATOR_KEY` | **An evaluator key issued from the admin UI** (the "Keys" tab under `/admin/`, prefix `ek_`). Give it a label like `mcp-gateway@client-pc`; the plaintext is shown once at issuance — copy it into this field. Revoke / re-issue any time from the same tab | Issued in the admin UI (issuing requires an admin key) |
+| `env.KEKKAI_EVALUATOR_KEY` | An evaluator key accepted by the server. To issue a dedicated key for the gateway, set `KEKKAI_ADMIN_KEYS` and use the Keys tab under `/admin/` | Compose's `KEKKAI_API_KEY`, one of the server's `KEKKAI_EVALUATOR_KEYS`, or a key issued in the admin UI |
 
 ### Example 1: guarding an MCP server on the same machine (most common)
 
@@ -111,7 +148,7 @@ Each field of the `mcpServers` entry and how to choose its value in production:
         "--kekkai-url", "http://kekkai.internal.example.com:8080",
         "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/tmp"
       ],
-      "env": { "KEKKAI_EVALUATOR_KEY": "ek_…" }
+      "env": { "KEKKAI_EVALUATOR_KEY": "YOUR_EVALUATOR_KEY" }
     }
   }
 }
@@ -134,8 +171,7 @@ once, on the host:
 
 3. The MCP server itself you want guarded (`mcp_server.py` above)
 
-Issue the evaluator key from the admin UI (`/admin/`, "Keys" tab) and save it to
-`.evaluator-key` (chmod 600).
+Save an evaluator key accepted by the server to `.evaluator-key` (chmod 600).
 
 The client config is then **a single ssh line**. No kekkai binary on the client, and no
 tunnel needed even if the review API listens on loopback — the gateway connects to both
@@ -153,8 +189,8 @@ the review API and the MCP server inside the same host:
 }
 ```
 
-Revoke / re-issue keys from the admin UI and swap the key file on the host. The key never
-lives in the client's config file.
+For a key issued in the admin UI, use the same UI to revoke it or issue a replacement.
+After rotating the key, update the key file on the host, where the key is managed.
 
 ## Behavior per verdict
 

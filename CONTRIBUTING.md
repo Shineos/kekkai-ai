@@ -16,7 +16,7 @@ For bug reports, please include:
 
 Requests to add built-in detections (new PII types, new tool-check presets) are especially welcome — new detections default to `log`, so they never change existing behavior. Ideas for structural checks on common tools are also useful.
 
-**Security vulnerabilities must not go through Issues.** Follow [SECURITY.md](SECURITY.md) instead.
+**Security vulnerabilities must not go through Issues.** Follow [SECURITY.md](.github/SECURITY.md) instead.
 
 ## Pull requests
 

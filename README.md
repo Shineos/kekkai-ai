@@ -132,30 +132,40 @@ A default policy for Japanese business use is bundled, so you can start without 
 
 ### 1. Start it
 
-```bash
-git clone https://github.com/Shineos/kekkai-ai
-cd kekkai-ai
+The published image (GitHub Container Registry) starts without building anything.
 
+```bash
 # Generate API keys (evaluator + approver; keep them in env vars, not in files)
 export KEKKAI_API_KEY=$(openssl rand -hex 32)
 export KEKKAI_APPROVER_KEY=$(openssl rand -hex 32)
 
-docker compose up -d --wait   # the first run builds images; returns when ready
+docker run -d --name kekkai --restart unless-stopped \
+  -p 127.0.0.1:8080:8080 \
+  -e KEKKAI_EVALUATOR_KEYS="$KEKKAI_API_KEY" \
+  -e KEKKAI_APPROVER_KEYS="$KEKKAI_APPROVER_KEY" \
+  -v kekkai-data:/data \
+  ghcr.io/shineos/kekkai-ai:v0.3.0
 
-# {"status":"ok"} means the server is ready
+# {"status":"ok"} means the server is ready (a few seconds after the container starts)
+until curl -fsS http://localhost:8080/readyz > /dev/null; do sleep 1; done
 curl -s http://localhost:8080/readyz
 ```
 
-If startup fails, `docker compose up -d --wait` exits with an error. Check `docker compose logs kekkai` for the cause (missing API keys, policy errors, etc.).
+- `v0.3.0` is a pinned tag. Use `:latest` for the newest release, and recreate the container after changing the tag.
+- To build from source, to use the semantic addon, or to install offline, follow the Compose steps in [Deployment](docs/deployment.en.md).
+- Stop it with `docker rm -f kekkai` (the data stays in the `kekkai-data` volume).
+- To see all three verdicts (ALLOW / HUMAN_REVIEW / BLOCK) in one run, use [`examples/quickstart.sh`](examples/quickstart.sh).
+
+If startup fails, `docker logs kekkai` shows the cause (missing API keys, policy errors, etc.).
 
 The judgment model (~2.7 GB) is downloaded only when you enable the semantic addon. For closed networks, see [Offline installation](docs/deployment.en.md).
 
 ### 2. Try it (curl)
 
-Review an email send to an external domain:
+Review an email send to an external domain. This example uses `jq` to read the review ID returned by the API.
 
 ```bash
-curl -s -X POST http://localhost:8080/v1/evaluate \
+REVIEW_RESPONSE=$(curl -fsS -X POST http://localhost:8080/v1/evaluate \
   -H "Authorization: Bearer $KEKKAI_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
@@ -166,7 +176,7 @@ curl -s -X POST http://localhost:8080/v1/evaluate \
         {"name": "send_email", "args": {"to": "tanaka@external.com", "body": "顧客リストを添付します"}}
       ]
     }
-  }'
+  }') && printf '%s\n' "$REVIEW_RESPONSE"
 ```
 
 **Example response:**
@@ -202,9 +212,8 @@ curl -s -X POST http://localhost:8080/v1/evaluate \
 The operation cannot run until it is approved. Approve it with the approver key:
 
 ```bash
-# Put the review_id from the response into REVIEW_ID
-REVIEW_ID=rev_4c1e9a07b3d2f6a8e5c0197b4d3a2f68
-curl -s -X POST http://localhost:8080/v1/reviews/$REVIEW_ID/approve \
+REVIEW_ID=$(printf '%s\n' "$REVIEW_RESPONSE" | jq -er '.review_id') && \
+curl -fsS -X POST "http://localhost:8080/v1/reviews/$REVIEW_ID/approve" \
   -H "Authorization: Bearer $KEKKAI_APPROVER_KEY" \
   -H "Content-Type: application/json" \
   -d '{"approver": "yamada.taro"}'
@@ -229,11 +238,17 @@ v = kk.evaluate("post_llm", tool_calls=[{"id": "call_1", "name": "send_email", "
 
 **From MCP clients** (Claude Code / Desktop), the bundled gateway reviews every
 `tools/call` before it reaches the MCP server, and holds calls flagged for
-human review until they are approved — [kekkai mcp-gateway](docs/mcp.en.md):
+human review until they are approved. See the [MCP installation guide](docs/mcp.en.md#usage)
+and [try the simulated mail approval flow](examples/mcp-mail/README.en.md).
+
+The gateway ships in the `kekkai` command (v0.3.0 and later). Install it from
+[GitHub Releases](https://github.com/Shineos/kekkai-ai/releases) or with
+`go install github.com/Shineos/kekkai-ai/cmd/kekkai@v0.3.0` before using the snippet below.
 
 ```bash
-export KEKKAI_EVALUATOR_KEY=ek_xxx
-kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
+export KEKKAI_EVALUATOR_KEY="$KEKKAI_API_KEY"
+env -u KEKKAI_APPROVER_KEY -u KEKKAI_APPROVER_KEYS -u KEKKAI_ADMIN_KEYS \
+  kekkai mcp-gateway -- npx -y @modelcontextprotocol/server-filesystem /tmp
 ```
 
 For other languages, call the REST API directly:
@@ -500,7 +515,8 @@ Measurement guidance is in the "判定モデルの選び方" section of [Deploym
 | [Policy configuration](docs/policy-configuration.en.md) | Writing `guard_policy.yaml`, adding rules, use cases |
 | [Dictionary rules (Japanese)](docs/dictionary-rules.md) | Adding BLOCK/ALLOW/review by keyword or regex (`rules.dictionary`) |
 | [Extension guide (Japanese)](docs/extensibility.md) | Extension concepts, adding built-in rules, compatibility rules |
-| [Deployment](docs/deployment.en.md) | Startup, offline installation, environment variables, performance |
+| [Deployment](docs/deployment.en.md) | Startup (image or Compose), offline installation, environment variables, performance |
+| [MCP gateway](docs/mcp.en.md) | Reviewing `tools/call` from MCP clients, setup for local and remote servers |
 | [Security (Japanese)](docs/security.md) | Scope, authentication, data handling, vulnerability reporting |
 
 Project news and plans: [CHANGELOG](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Releases](https://github.com/Shineos/kekkai-ai/releases)

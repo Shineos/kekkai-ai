@@ -1,7 +1,7 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security vulnerability
-    url: https://github.com/Shineos/kekkai-ai/blob/main/SECURITY.md
+    url: https://github.com/Shineos/kekkai-ai/blob/main/.github/SECURITY.md
     about: Security issues must not be reported through Issues. Please follow SECURITY.md.
   - name: Questions / usage
     url: https://github.com/Shineos/kekkai-ai/discussions
