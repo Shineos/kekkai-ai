@@ -63,7 +63,7 @@ jobs:
         run: |
           pip install build
           python -m build sdk/python
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.check.outputs.publish == 'true'
         with:
           name: dist
@@ -79,7 +79,7 @@ jobs:
       # Trusted Publishing に必要な OIDC トークンの発行。
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist
