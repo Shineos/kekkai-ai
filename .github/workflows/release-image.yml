@@ -69,7 +69,7 @@ jobs:
 
       # 供給網の証拠: keyless 署名、CycloneDX SBOM とその attestation、Trivy の結果。
       - name: Install cosign
-        uses: sigstore/cosign-installer@v4
+        uses: sigstore/cosign-installer@v4.1.4
 
       - name: Sign the image (keyless)
         env:
@@ -92,7 +92,7 @@ jobs:
 
       # まずは検出のみ（exit-code 0）。ゲートにするかは運用で決める。
       - name: Scan the image with Trivy
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
           format: json
