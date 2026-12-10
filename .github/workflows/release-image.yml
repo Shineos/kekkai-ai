@@ -9,8 +9,9 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  packages: write
+  contents: write # リリースに SBOM とスキャン結果を添付する
+  packages: write # GHCR への push と cosign の署名・attestation
+  id-token: write # cosign の keyless 署名（GitHub OIDC）
 
 jobs:
   publish:
@@ -66,6 +67,60 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # 供給網の証拠: keyless 署名、CycloneDX SBOM とその attestation、Trivy の結果。
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v4
+
+      - name: Sign the image (keyless)
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "$IMAGE@$DIGEST"
+
+      - name: Generate an SBOM (CycloneDX)
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Attest the SBOM
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign attest --yes --predicate sbom.cdx.json --type cyclonedx "$IMAGE@$DIGEST"
+
+      # まずは検出のみ（exit-code 0）。ゲートにするかは運用で決める。
+      - name: Scan the image with Trivy
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          format: json
+          output: trivy.json
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+
+      - name: Summarize the scan
+        run: |
+          set -euo pipefail
+          total=$(jq '[.Results[]?.Vulnerabilities[]?] | length' trivy.json)
+          echo "### Trivy (CRITICAL/HIGH, fixed only): $total findings" >> "$GITHUB_STEP_SUMMARY"
+          jq -r '[.Results[]?.Vulnerabilities[]?] | group_by(.Severity) | .[] | "- \(.[0].Severity): \(length)"' trivy.json >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Verify the signature and SBOM attestation
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          issuer=https://token.actions.githubusercontent.com
+          identity="^https://github.com/${GITHUB_REPOSITORY}/"
+          cosign verify --certificate-oidc-issuer "$issuer" \
+            --certificate-identity-regexp "$identity" "$IMAGE@$DIGEST" > /dev/null
+          cosign verify-attestation --type cyclonedx --certificate-oidc-issuer "$issuer" \
+            --certificate-identity-regexp "$identity" "$IMAGE@$DIGEST" > /dev/null
+          echo "signature and SBOM attestation verified"
+
       # 公開したイメージをそのまま起動して確認する。ビルドだけでは、実行段の権限や
       # バージョンの埋め込み、管理画面の同梱、ゲートウェイの同梱までは分からない。
       - name: Verify the published image
@@ -113,3 +168,19 @@ jobs:
               --kekkai "$RUNNER_TEMP/kekkai" --url http://127.0.0.1:18080
 
           docker exec kekkai-image-verify /kekkai audit verify
+
+      - name: Attach the evidence to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" sbom.cdx.json trivy.json --clobber
+
+      - name: Upload the evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-evidence
+          path: |
+            sbom.cdx.json
+            trivy.json
