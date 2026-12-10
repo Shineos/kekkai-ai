@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -58,6 +59,43 @@ func TestAuditVerify(t *testing.T) {
 	out.Reset()
 	if code := run([]string{"audit", "verify", "--db", filepath.Join(dir, "missing.db")}, getenv, testLogger(), &out); code != 1 {
 		t.Errorf("存在しないDB: code=%d out=%q", code, out.String())
+	}
+}
+
+// 導入しているバージョンの表示。
+func TestVersionCommand(t *testing.T) {
+	var out bytes.Buffer
+	for _, args := range [][]string{{"version"}, {"--version"}, {"-v"}} {
+		out.Reset()
+		if code := run(args, func(string) string { return "" }, testLogger(), &out); code != 0 || !strings.HasPrefix(out.String(), "kekkai ") {
+			t.Errorf("%v: code=%d out=%q", args, code, out.String())
+		}
+	}
+	// -X main.version で埋め込まれた値を優先する。
+	saved := version
+	version = "v9.9.9-test"
+	defer func() { version = saved }()
+	out.Reset()
+	if code := run([]string{"version"}, func(string) string { return "" }, testLogger(), &out); code != 0 || out.String() != "kekkai v9.9.9-test\n" {
+		t.Errorf("埋め込み: code=%d out=%q", code, out.String())
+	}
+	// 埋め込まれていないときは、go install pkg@version ならモジュール版、ローカルビルドならコミットの位置。
+	rev := []debug.BuildSetting{{Key: "vcs.revision", Value: "0123456789abcdef0123"}}
+	modified := append(rev[:1:1], debug.BuildSetting{Key: "vcs.modified", Value: "true"})
+	cases := []struct {
+		name string
+		info *debug.BuildInfo
+		want string
+	}{
+		{"go install pkg@version", &debug.BuildInfo{Main: debug.Module{Version: "v0.3.0"}}, "v0.3.0"},
+		{"ローカルビルド（コミットの位置なし）", &debug.BuildInfo{Main: debug.Module{Version: "(devel)"}}, "dev"},
+		{"ローカルビルド", &debug.BuildInfo{Main: debug.Module{Version: "(devel)"}, Settings: rev}, "dev (0123456789ab)"},
+		{"未コミットのローカルビルド", &debug.BuildInfo{Main: debug.Module{Version: "(devel)"}, Settings: modified}, "dev (0123456789ab, modified)"},
+	}
+	for _, c := range cases {
+		if got := moduleVersion(c.info); got != c.want {
+			t.Errorf("%s: got %q want %q", c.name, got, c.want)
+		}
 	}
 }
 

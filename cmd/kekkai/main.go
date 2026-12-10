@@ -6,6 +6,7 @@
 //	kekkai notify preview  Slack通知の見本の JSON を標準出力に出す（送信しない。--policy でポリシーを指定）
 //	kekkai notify test     Slack通知の見本を1通、設定した Webhook に送る（--policy でポリシーを指定）
 //	kekkai probe readyz     自分の /readyz を確認する（コンテナのヘルスチェック用。healthz も指定できる）
+//	kekkai version          導入しているバージョンを表示する（--version も指定できる）
 package main
 
 import (
@@ -20,6 +21,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"syscall"
@@ -61,7 +63,53 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Getenv, log, os.Stdout))
 }
 
-const usage = "使い方: kekkai [serve] | kekkai audit verify [--db <パス>] | kekkai notify preview|test [--policy <パス>] | kekkai probe readyz|healthz | kekkai mcp-gateway [フラグ...] -- <コマンド...>"
+// version は、リリースのワークフローが -X main.version で埋め込むバージョン（例: v0.3.0）。
+// 埋め込まれていないビルドでは空で、そのときは buildVersion がビルド情報から推定する。
+var version string
+
+// buildVersion は、kekkai version が表示するバージョンを返す。
+// リリースのバイナリは -X main.version の値を使い、それ以外はビルド情報から読む。
+func buildVersion() string {
+	if version != "" {
+		return version
+	}
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "dev"
+	}
+	return moduleVersion(info)
+}
+
+// moduleVersion は、ビルド情報に記録されたバージョンを返す。go install pkg@version で入れた
+// 場合はモジュール版（タグまたは擬似バージョン）になる。ローカルのビルドは (devel) なので
+// dev とし、コミットの位置が分かれば併記する。
+func moduleVersion(info *debug.BuildInfo) string {
+	if v := info.Main.Version; v != "" && v != "(devel)" {
+		return v
+	}
+	var rev string
+	modified := false
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.modified":
+			modified = s.Value == "true"
+		}
+	}
+	if rev == "" {
+		return "dev"
+	}
+	if len(rev) > 12 {
+		rev = rev[:12]
+	}
+	if modified {
+		return "dev (" + rev + ", modified)"
+	}
+	return "dev (" + rev + ")"
+}
+
+const usage = "使い方: kekkai [serve] | kekkai audit verify [--db <パス>] | kekkai notify preview|test [--policy <パス>] | kekkai probe readyz|healthz | kekkai mcp-gateway [フラグ...] -- <コマンド...> | kekkai version"
 
 // run は、サブコマンドに応じて処理し、終了コードを返す。
 func run(args []string, getenv func(string) string, log *slog.Logger, stdout io.Writer) int {
@@ -106,6 +154,9 @@ func run(args []string, getenv func(string) string, log *slog.Logger, stdout io.
 		return 0
 	case "mcp-gateway":
 		return mcpGatewayCommand(args)
+	case "version", "--version", "-v":
+		fmt.Fprintln(stdout, "kekkai "+buildVersion())
+		return 0
 	case "help", "-h", "--help":
 		fmt.Fprintln(stdout, usage)
 		return 0

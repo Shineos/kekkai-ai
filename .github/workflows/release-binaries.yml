@@ -1,0 +1,97 @@
+name: Build release binaries
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    env:
+      KEKKAI_RELEASE_REF: ${{ github.event.release.tag_name || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/admin/package-lock.json
+      - name: Build and embed the admin UI
+        working-directory: web/admin
+        run: |
+          npm ci
+          npm run build
+          sh sync-dist.sh
+      - name: Package Linux and macOS CLI and server
+        run: |
+          if [[ ! "$KEKKAI_RELEASE_REF" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; then
+            echo "::error::Use a release tag containing only letters, numbers, dots, underscores and hyphens."
+            exit 1
+          fi
+          mkdir -p release-assets
+          package_dir=$(mktemp -d)
+          trap 'rm -rf "$package_dir"' EXIT
+          cp guard_policy.yaml LICENSE "$package_dir/"
+          for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            os=${platform%/*}
+            arch=${platform#*/}
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build \
+              -trimpath -ldflags="-s -w -X main.version=$KEKKAI_RELEASE_REF" -o "$package_dir/kekkai" ./cmd/kekkai
+            tar -czf "release-assets/kekkai_${KEKKAI_RELEASE_REF}_${os}_${arch}.tar.gz" \
+              -C "$package_dir" kekkai guard_policy.yaml LICENSE
+          done
+          cd release-assets
+          sha256sum ./*.tar.gz > SHA256SUMS
+      - name: Test the packaged server and gateway
+        run: |
+          package_dir=$(mktemp -d)
+          tar -xzf "release-assets/kekkai_${KEKKAI_RELEASE_REF}_linux_amd64.tar.gz" -C "$package_dir"
+          "$package_dir/kekkai" version | grep -Fx "kekkai $KEKKAI_RELEASE_REF"
+          export KEKKAI_EVALUATOR_KEY=$(openssl rand -hex 32)
+          export KEKKAI_EVALUATOR_KEYS="$KEKKAI_EVALUATOR_KEY"
+          export KEKKAI_APPROVER_KEY=$(openssl rand -hex 32)
+          export KEKKAI_APPROVER_KEYS="$KEKKAI_APPROVER_KEY"
+          export KEKKAI_POLICY_PATH="$package_dir/guard_policy.yaml"
+          export KEKKAI_DB_PATH="$package_dir/kekkai.db"
+          export KEKKAI_LISTEN_ADDR=127.0.0.1:18080
+          "$package_dir/kekkai" serve &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; rm -rf "$package_dir"' EXIT
+          origin=http://$KEKKAI_LISTEN_ADDR
+          for attempt in {1..40}; do
+            if curl -fs --max-time 1 "$origin/readyz" > /dev/null; then break; fi
+            sleep 0.25
+          done
+          curl -fsS --max-time 1 "$origin/readyz"
+          python3 examples/mcp-mail/smoke.py --kekkai "$package_dir/kekkai" --url "$origin"
+          "$package_dir/kekkai" audit verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-binaries
+          path: release-assets/
+          if-no-files-found: error
+
+  attach:
+    if: github.event_name == 'release'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-binaries
+          path: release-assets/
+      - name: Attach packages and checksums to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          KEKKAI_RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$KEKKAI_RELEASE_TAG" release-assets/*.tar.gz release-assets/SHA256SUMS --clobber
