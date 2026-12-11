@@ -1,6 +1,6 @@
 # 可観測性（OpenTelemetry）
 
-Kekkai-AI は OpenTelemetry に対応しています。**既定は無効**です。`KEKKAI_OTLP_ENDPOINT` を設定したときだけ、スパンとメトリクスを OTLP/HTTP で書き出します（Slack 通知と同じ位置づけ。設定しなければ、プロセスは外部と通信しません）。
+Kekkai-AI は OpenTelemetry に対応しています。**既定は無効**です。`KEKKAI_OTLP_ENDPOINT` を設定したときだけ、スパンとメトリクスを OTLP/HTTP で書き出します（Slack 通知と同じ位置づけ。設定しなければ、プロセスは外部と通信しません）。監査イベントの書き出しは、別の明示的な設定で有効にします（第4節）。
 
 書き出す内容は、判定の結果・適用したルールの ID・所要時間のような**運用の指標だけ**です。審査対象の原文、検出した個人情報、APIキーやヘッダのような認証情報は、スパンにもメトリクスにも載りません（監査ログと同じ原則）。
 
@@ -56,8 +56,32 @@ Kekkai-AI は OpenTelemetry に対応しています。**既定は無効**です
 | `kekkai_audit_write_failures_total` | 監査ログの書き込み失敗 |
 | `kekkai_notify_total`（result） | Slack 通知の送信結果 |
 | `kekkai_http_requests_total`（route / status） | 経路別の応答（認証の失敗を含む） |
+| `kekkai_audit_export_events_total`（result） | 監査イベントの書き出しの結果（`exported`＝書き出せた件数、`dropped`＝書き出せず捨てた件数） |
 
-## 4. 見え方の例（Grafana / Datadog）
+## 4. 監査イベントの書き出し（任意）
+
+監査ログに追記されたイベントを、OTLP のログとして外部の監視基盤（SIEM など）に書き出せます。**既定では書き出しません**。監査イベントには実行者のIDや承認者の名前が載るため、明示的に選ぶ機能です。
+
+| 環境変数 | 必須 | 既定 | 内容 |
+| --- | --- | --- | --- |
+| `KEKKAI_AUDIT_EXPORT` | いいえ | なし（書き出さない） | `otlp` を指定すると書き出す。`KEKKAI_OTLP_ENDPOINT` が必須 |
+| `KEKKAI_AUDIT_EXPORT_INTERVAL_MS` | いいえ | `5000` | 新しいイベントを確認する間隔（ミリ秒。1000〜600000） |
+
+書き出し先はスパンやメトリクスと同じ `KEKKAI_OTLP_ENDPOINT`（`{endpoint}/v1/logs`）で、認証のヘッダと TLS の設定も共通です。
+
+**内容。** 監査ログの1件がログレコード1件になります。本文は `GET /v1/audit` の各イベントと同じ形の JSON です（`seq`、`occurred_at`、`event_type`、`evaluation_id`、`review_id`、`payload`、`hash`）。イベントの種類は `event.name` に、`seq` は属性 `kekkai.audit.seq` に載ります。`notify.failed` と `llm.unavailable` は ERROR、それ以外は INFO です。監査ログと同じく、審査対象の原文は含まれません。
+
+**保証の範囲。** 書き出しはベストエフォートです。
+
+- 書き出すのは、プロセスの起動より後に追記されたイベントだけです（起動時の `policy.loaded` は含まれません。再起動する前の分は、再起動後に書き出しません）。
+- `seq` の昇順で、500件ずつ1回のリクエストで送ります（1回の確認で最大20リクエスト。続きは次の確認で送ります）。
+- 書き出しに失敗した分は**再送しません**。失敗は `監査イベントを書き出せませんでした（この分は再送しません）` の warn ログと、メトリクスの `kekkai_audit_export_events_total{result="dropped"}` に残ります。完全な記録は監査ログ本体（`GET /v1/audit`、`kekkai audit verify`）を参照してください。
+- 書き出しは監査ログの書き込みから切り離されているため、書き出し先の障害が判定・承認・監査ログの書き込みを遅らせることはありません。
+- 停止処理のときは、監査ログのキューを空にしたあとに残りを書き出してから終了します。
+
+受ける側は属性 `kekkai.audit.seq` の抜けを検知できます。
+
+## 5. 見え方の例（Grafana / Datadog）
 
 OTLP 対応の監視基盤でそのまま見られます。
 
@@ -94,12 +118,13 @@ KEKKAI_OTLP_ENDPOINT=http://otelcol:4318
 KEKKAI_OTLP_HEADERS="Authorization=Bearer <collector の認証>"
 ```
 
-## 5. 無効時の動作
+## 6. 無効時の動作
 
 `KEKKAI_OTLP_ENDPOINT` を設定しない限り、OpenTelemetry の SDK は組み込まれません。トレーサーが nil のため、経路にスパンの作成や文脈の受け取りの処理が現れず、決定論経路のレイテンシはこの機能の追加前と変わりません（測定値は [ベンチマーク](benchmarks.md) を参照）。
 
-## 6. 検証（テスト）
+## 7. 検証（テスト）
 
 - 既定無効: エンドポイント未設定のときは、書き出しの組み立て自体が行われない（`internal/otelx`）。
 - 書き出し: 模擬収集器に対して、スパンとメトリクスが OTLP/HTTP（protobuf）で届くこと、認証のヘッダが載ることをテストで確認（`internal/otelx`）。
 - スパンの内容: 経路のスパンの名前（パターン）と属性、審査のスパンの判定・ルールID・承認レコードのID、**原文が載らないこと**、`traceparent` の連結をテストで確認（`internal/api`）。
+- 監査イベントの書き出し: 起動後のイベントが OTLP のログとして届くこと、起動前のイベントは書き出さないこと、失敗した分を再送しないことをテストで確認（`internal/audit`、`internal/otelx`、`cmd/kekkai`）。

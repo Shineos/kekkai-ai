@@ -5,17 +5,14 @@ package otelx
 
 import (
 	"context"
-	"crypto/tls"
 	"log/slog"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 
 	prombridge "go.opentelemetry.io/contrib/bridges/prometheus"
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/propagation"
@@ -87,12 +84,8 @@ func New(opts Options) (*Telemetry, error) {
 		opts.MetricsInterval = time.Minute
 	}
 
-	// 書き先のURL。基点の後ろに、信号ごとの標準の経路を補う
-	// （スパンは /v1/traces、メトリクスは /v1/metrics。OTEL_EXPORTER_OTLP_ENDPOINT と同じ規約）。
-	// 基点に経路があるときは、その後ろに補う（http://host/otlp → http://host/otlp/v1/traces）。
-	// exporter は渡されたURLのパスをそのまま使い、経路を補わないため、ここで必ず補う。
-	base := strings.TrimRight(opts.Endpoint, "/")
-	traceURL, metricURL := base+"/v1/traces", base+"/v1/metrics"
+	// 書き先のURL。基点の後ろに信号の経路を補う（signalURL）。
+	traceURL, metricURL := signalURL(opts.Endpoint, "traces"), signalURL(opts.Endpoint, "metrics")
 
 	// スパンの書き出し。
 	traceExp, err := otlptracehttp.New(context.Background(),
@@ -116,19 +109,11 @@ func New(opts Options) (*Telemetry, error) {
 		return nil, err
 	}
 
-	// リソース: service.name=kekkai を既定のリソースに載せる（service.version は空なら載せない）。
-	attrs := []attribute.KeyValue{attribute.String("service.name", "kekkai")}
-	if opts.ServiceVersion != "" {
-		attrs = append(attrs, attribute.String("service.version", opts.ServiceVersion))
-	}
-	res := opts.Resource
-	if res == nil {
-		res, err = sdkresource.Merge(sdkresource.Default(), sdkresource.NewSchemaless(attrs...))
-		if err != nil {
-			_ = traceExp.Shutdown(context.Background())
-			_ = metricExp.Shutdown(context.Background())
-			return nil, err
-		}
+	res, err := resourceFor(opts)
+	if err != nil {
+		_ = traceExp.Shutdown(context.Background())
+		_ = metricExp.Shutdown(context.Background())
+		return nil, err
 	}
 
 	// メトリクスの周期的な読み取り。本体が集計している Prometheus のレジストリを
@@ -145,34 +130,26 @@ func New(opts Options) (*Telemetry, error) {
 		sdktrace.WithBatcher(traceExp),
 		sdktrace.WithResource(res),
 	)
-	meterProvider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	// メトリクスにもスパンと同じリソース（service.name など）を載せる。
+	meterProvider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader), sdkmetric.WithResource(res))
 
 	return &Telemetry{
-		tracer:          tracerProvider.Tracer("github.com/Shineos/kekkai-ai", trace.WithInstrumentationVersion(opts.ServiceVersion)),
+		tracer:          tracerProvider.Tracer(instrumentationName, trace.WithInstrumentationVersion(opts.ServiceVersion)),
 		propagator:      propagation.TraceContext{},
 		tracesShutdown:  tracerProvider.Shutdown,
 		metricsShutdown: meterProvider.Shutdown,
 	}, nil
 }
 
-// tlsOption は、スパンの書き出し（otlptracehttp）の TLS の設定を作る。
-// https 以外の書き先では nil を渡して既定に戻す（http の書き先でも書き出せる）。
+// tlsOption は、スパンの書き出し（otlptracehttp）の TLS の設定を作る（中身は tlsConfig）。
 func tlsOption(scheme string, skip bool) otlptracehttp.Option {
-	if scheme != "https" {
-		return otlptracehttp.WithTLSClientConfig(nil)
-	}
-	// OTLP の SDK の既定の TLS もサーバー証明書を検証する。InsecureSkipVerify=true
-	// は検証を省く設定で、自己署名のオンプレ収集器向け。
-	return otlptracehttp.WithTLSClientConfig(&tls.Config{InsecureSkipVerify: skip})
+	return otlptracehttp.WithTLSClientConfig(tlsConfig(scheme, skip))
 }
 
 // tlsMetricOption は、メトリクスの書き出し（otlpmetrichttp）の TLS の設定を作る。
 // スパンの書き出しと同じ考え方。
 func tlsMetricOption(scheme string, skip bool) otlpmetrichttp.Option {
-	if scheme != "https" {
-		return otlpmetrichttp.WithTLSClientConfig(nil)
-	}
-	return otlpmetrichttp.WithTLSClientConfig(&tls.Config{InsecureSkipVerify: skip})
+	return otlpmetrichttp.WithTLSClientConfig(tlsConfig(scheme, skip))
 }
 
 // Tracer は、スパンを作るトレーサーを返す。無効のとき（Telemetry が nil のとき）は nil を返す。

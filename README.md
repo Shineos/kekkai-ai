@@ -506,7 +506,7 @@ Measurement guidance is in the "判定モデルの選び方" section of [Deploym
 
 ### Observability (OpenTelemetry)
 
-Kekkai-AI exports spans and metrics to OpenTelemetry when you set `KEKKAI_OTLP_ENDPOINT` — **disabled by default** (with no configuration the process talks to nothing, same positioning as Slack notifications). Verdict counts, latency histograms, semantic-judgment fallback counts, pending reviews, and audit write failures go to any OTLP-capable backend (Grafana, Datadog, and so on), and `/v1` routes get spans that carry the verdict and rule IDs. The reviewed text, detected personal data, and credentials never appear in telemetry. Setup and attribute reference: [Observability](docs/observability.en.md).
+Kekkai-AI exports spans and metrics to OpenTelemetry when you set `KEKKAI_OTLP_ENDPOINT` — **disabled by default** (with no configuration the process talks to nothing, same positioning as Slack notifications). Verdict counts, latency histograms, semantic-judgment fallback counts, pending reviews, and audit write failures go to any OTLP-capable backend (Grafana, Datadog, and so on), and `/v1` routes get spans that carry the verdict and rule IDs. The reviewed text, detected personal data, and credentials never appear in telemetry. Setup and attribute reference: [Observability](docs/observability.en.md). Audit events can also be exported as OTLP logs with `KEKKAI_AUDIT_EXPORT=otlp` (off by default).
 
 ---
 

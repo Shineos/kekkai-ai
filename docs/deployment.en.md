@@ -166,6 +166,8 @@ The variables the `kekkai` container reads directly are as follows. Use them whe
 | `KEKKAI_OTLP_HEADERS` | none | Headers attached to export requests (`key=value`, comma-separated, e.g. `Authorization=Bearer xxx`) for monitoring-backend authentication. Values are never logged |
 | `KEKKAI_OTLP_TLS_SKIP_VERIFY` | none | Skip server certificate verification for `https` endpoints (`1` / `true` / `yes`), for self-signed on-prem collectors |
 | `KEKKAI_OTLP_METRICS_INTERVAL_MS` | `60000` | Metric export interval in milliseconds (1000–3600000) |
+| `KEKKAI_AUDIT_EXPORT` | none (not exported) | Audit event export. Set `otlp` to export audit events as OTLP logs (`KEKKAI_OTLP_ENDPOINT` is required). Same content as the audit log; the raw reviewed text is never included. Failed batches are not resent. See [Observability](observability.en.md) |
+| `KEKKAI_AUDIT_EXPORT_INTERVAL_MS` | `5000` | Interval for checking and exporting audit events, in milliseconds (1000–600000) |
 
 Pass API keys via environment variables or a secret management service. Do not put them in configuration files or images.
 

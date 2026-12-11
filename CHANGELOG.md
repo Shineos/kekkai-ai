@@ -6,6 +6,17 @@ and versions follow [SemVer](https://semver.org/).
 
 ## Unreleased
 
+### Added
+- **Audit event export (OTLP logs, opt-in)** — set `KEKKAI_AUDIT_EXPORT=otlp` (with `KEKKAI_OTLP_ENDPOINT`)
+  to export each audit event as one OTLP log record, for SIEM and monitoring integration. The body is
+  the same JSON as `GET /v1/audit` events; the event type is `event.name` and the audit `seq` is the
+  `kekkai.audit.seq` attribute. Export is best effort and never affects verdicts, approvals, or the audit
+  log itself: only events written after startup are exported, in `seq` order, and failed batches are
+  dropped rather than retried (reported in a warning log and `kekkai_audit_export_events_total`).
+  `KEKKAI_AUDIT_EXPORT_INTERVAL_MS` (default 5000) controls how often new events are picked up.
+- **OpenTelemetry metrics now carry the resource attributes** (`service.name`, `service.version`),
+  matching traces.
+
 ### Fixed
 - **OTLP endpoint with a path prefix** — when `KEKKAI_OTLP_ENDPOINT` included a path (a reverse
   proxy prefix), spans and metrics were both posted to that path without the signal path, which

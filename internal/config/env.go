@@ -65,6 +65,11 @@ const (
 	EnvOTLPTLSSkipVerify = "KEKKAI_OTLP_TLS_SKIP_VERIFY"
 	// EnvOTLPMetricsIntervalMS は、メトリクスの書き出しの間隔（ミリ秒。既定60000＝60秒）。
 	EnvOTLPMetricsIntervalMS = "KEKKAI_OTLP_METRICS_INTERVAL_MS"
+	// EnvAuditExport は、監査イベントの外部への書き出し。otlp を指定すると、OTLP のログとして書き出す。
+	// 未設定のときは書き出さない。otlp を指定するには KEKKAI_OTLP_ENDPOINT が要る。
+	EnvAuditExport = "KEKKAI_AUDIT_EXPORT"
+	// EnvAuditExportIntervalMS は、監査イベントの書き出しを確認する間隔（ミリ秒。既定5000＝5秒）。
+	EnvAuditExportIntervalMS = "KEKKAI_AUDIT_EXPORT_INTERVAL_MS"
 )
 
 const (
@@ -86,6 +91,11 @@ const (
 	// otlpMetricsIntervalLimits は、メトリクスの書き出しの間隔の下限と上限（ミリ秒）。
 	otlpMetricsIntervalMinMS = 1000
 	otlpMetricsIntervalMaxMS = 3600000
+	// defaultAuditExportIntervalMS は、監査イベントの書き出しを確認する間隔の既定値（5秒）。
+	defaultAuditExportIntervalMS = 5000
+	// auditExportIntervalMinMS と auditExportIntervalMaxMS は、その間隔の下限と上限（ミリ秒）。
+	auditExportIntervalMinMS = 1000
+	auditExportIntervalMaxMS = 600000
 )
 
 // Config は、プロセスの動作設定（環境変数から読むもの）。
@@ -139,6 +149,10 @@ type Config struct {
 	OTLPTLSSkipVerify bool
 	// OTLPMetricsInterval は、メトリクスの書き出しの間隔（エンドポイント未設定のときは 0）。
 	OTLPMetricsInterval time.Duration
+	// AuditExport は、監査イベントの外部への書き出しの方法（otlp。空なら書き出さない）。
+	AuditExport string
+	// AuditExportInterval は、監査イベントの書き出しを確認する間隔（書き出さないときは 0）。
+	AuditExportInterval time.Duration
 }
 
 // SlackProxy は、Slack通知が使うプロキシを返す。設定がなければ nil（直接接続）。
@@ -298,6 +312,22 @@ func FromEnv() (*Config, []string, error) {
 			return nil, nil, merr
 		}
 		c.OTLPMetricsInterval = time.Duration(ms) * time.Millisecond
+	}
+	// 監査イベントの外部への書き出し。otlp は OTLP のログとして書き出すので、OTLP の基点が要る。
+	// 既定は書き出さない（監査イベントには実行者のIDなどが載るため、明示的に選ぶ）。
+	switch c.AuditExport = strings.ToLower(get(EnvAuditExport)); c.AuditExport {
+	case "":
+	case "otlp":
+		if c.OTLPEndpoint == "" {
+			return nil, nil, fmt.Errorf("%s に otlp を指定するときは %s が必要です", EnvAuditExport, EnvOTLPEndpoint)
+		}
+		ms, aerr := intEnv(get(EnvAuditExportIntervalMS), defaultAuditExportIntervalMS, auditExportIntervalMinMS, auditExportIntervalMaxMS, EnvAuditExportIntervalMS)
+		if aerr != nil {
+			return nil, nil, aerr
+		}
+		c.AuditExportInterval = time.Duration(ms) * time.Millisecond
+	default:
+		return nil, nil, fmt.Errorf("%s には otlp を指定してください", EnvAuditExport)
 	}
 	return c, warnings, nil
 }
