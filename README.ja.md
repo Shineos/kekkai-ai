@@ -505,6 +505,7 @@ rules:
 | [デプロイと運用](docs/deployment.md) | 起動（イメージ／Compose）、オフライン導入、環境変数、性能 |
 | [MCP ゲートウェイ](docs/mcp.md) | MCP クライアントからの `tools/call` の審査、ローカル／遠隔サーバーの設定 |
 | [セキュリティ](docs/security.md) | 対応範囲、認証、データ取り扱い、脆弱性報告 |
+| [コンプライアンス対応表](docs/compliance.md) | AI事業者ガイドライン・個人情報保護法・金融庁AIディスカッションペーパーとの機能の対応（法的助言ではない） |
 
 変更履歴と今後の計画: [CHANGELOG](CHANGELOG.md) · [ロードマップ](ROADMAP.md) · [リリース](https://github.com/Shineos/kekkai-ai/releases)
 
