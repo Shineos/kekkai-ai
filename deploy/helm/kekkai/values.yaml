@@ -53,6 +53,11 @@ securityContext:
   allowPrivilegeEscalation: false
   readOnlyRootFilesystem: true
   runAsNonRoot: true
+  # 数値の UID/GID。イメージの USER が名前（nonroot）のとき、kubelet は
+  # runAsNonRoot の検証（root でないことの確認）ができず、Pod が起動しない。
+  # distroless の nonroot ユーザーは 65532:65532 なので、同じ値を数値で指定する。
+  runAsUser: 65532
+  runAsGroup: 65532
   capabilities:
     drop:
       - ALL

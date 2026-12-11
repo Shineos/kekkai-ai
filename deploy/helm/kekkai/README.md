@@ -71,3 +71,16 @@ PVC は残ります。データも消す場合は `kubectl -n kekkai delete pvc 
 - 認証は API キーです。管理画面の SSO は未実装です。
 - イメージの署名と SBOM の検証方法は
   [デプロイと運用](../../../docs/deployment.md#イメージの署名と-sbom-を確認する) を参照してください。
+
+## 実機での確認
+
+kind での起動と承認フローの通しを確認済み（2026-12-12）。kind v0.33.0・Kubernetes v1.34.11
+（Docker Desktop・Windows）で、`helm install` → PVC の Bound（既定の StorageClass）→ Pod の
+Running（readiness プローブ合格）→ `/readyz` 200 → 審査 1 件（社外宛ての送信で HUMAN_REVIEW、
+理由 `tool.external_recipient`）→ 承認APIで承認（`approved`）→ `kekkai audit verify` で監査ログ
+6 件のハッシュチェーン確認、まで合格。イメージは公開イメージ（`ghcr.io/shineos/kekkai-ai:v0.3.1`）。
+
+イメージの `USER` が名前（`nonroot`）のとき、kubelet は `runAsNonRoot` の検証ができず Pod が
+起動しないため、このチャートは `securityContext` に数値の `runAsUser` / `runAsGroup`（65532。
+distroless の nonroot ユーザーと同じ）を指定している。イメージ側も `USER 65532:65532` と数値に
+統一した。

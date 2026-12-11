@@ -41,5 +41,5 @@ VOLUME ["/data"]
 EXPOSE 8080
 # シェルがないため、ヘルスチェックは自分自身で行う。
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/kekkai", "probe", "readyz"]
-USER nonroot
+USER 65532:65532
 ENTRYPOINT ["/kekkai"]
