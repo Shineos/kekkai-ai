@@ -4,7 +4,7 @@ All notable changes to Kekkai-AI are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [SemVer](https://semver.org/).
 
-## Unreleased
+## v0.3.1 — 2026-12-11
 
 ### Added
 - **Signed images and SBOM** — images published from this release onwards are
