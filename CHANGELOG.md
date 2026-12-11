@@ -4,6 +4,14 @@ All notable changes to Kekkai-AI are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [SemVer](https://semver.org/).
 
+## Unreleased
+
+### Docs
+- **Compliance mapping** — `docs/compliance.md` maps the engine's controls to
+  the AI事業者ガイドライン principles, the PPC generative-AI alert, and the FSA
+  AI discussion paper, and states explicitly what the product does not provide.
+  It is a capability map, not legal advice.
+
 ## v0.3.1 — 2026-12-11
 
 ### Added
