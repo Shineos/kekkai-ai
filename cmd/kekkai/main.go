@@ -405,6 +405,9 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 		return fmt.Errorf("%s が不正です: %w", config.EnvOTLPEndpoint, err)
 	}
 	if tel != nil {
+		// SDK が報告する書き出しの失敗を、本体のロガー（stdout の JSON）に出す。
+		// 既定のままだと失敗は stderr に JSON でない書式で出る。
+		otelx.LogExportFailures(log)
 		log.Info("OpenTelemetry の書き出しを有効にしました", "endpoint", sanitizeURL(cfg.OTLPEndpoint))
 	}
 

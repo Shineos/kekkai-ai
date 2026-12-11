@@ -8,14 +8,15 @@ Kekkai-AI は OpenTelemetry に対応しています。**既定は無効**です
 
 | 環境変数 | 必須 | 既定 | 内容 |
 | --- | --- | --- | --- |
-| `KEKKAI_OTLP_ENDPOINT` | いいえ | なし（無効） | OTLP/HTTP の基点のURL（例: `http://localhost:4318`）。スパンは `{endpoint}/v1/traces` に、メトリクスは `{endpoint}/v1/metrics` に送る。基点に経路（パス）を含めたときは、両方の信号をその経路に送る（リバースプロキシの前置きなど） |
+| `KEKKAI_OTLP_ENDPOINT` | いいえ | なし（無効） | OTLP/HTTP の基点のURL（例: `http://localhost:4318`）。スパンは `{endpoint}/v1/traces` に、メトリクスは `{endpoint}/v1/metrics` に送る。基点に経路（パス）があるときは、その後ろに信号の経路を補う（`http://host/otlp` なら `/otlp/v1/traces` と `/otlp/v1/metrics`。リバースプロキシの前置きなどで使う）。URLに認証情報（`user:password@`）は書けない。認証は `KEKKAI_OTLP_HEADERS` を使う |
 | `KEKKAI_OTLP_HEADERS` | いいえ | なし | 書き出しのリクエストに載せるヘッダ（`key=value` をカンマで並べる。例: `Authorization=Bearer xxx`）。監視基盤の認証に使う。値はログに出ない |
-| `KEKKAI_OTLP_TLS_SKIP_VERIFY` | いいえ | なし | `https` の書き先のサーバー証明書の検証を省く（`1` / `true` / `yes`）。自己署名のオンプレ收集器向け |
+| `KEKKAI_OTLP_TLS_SKIP_VERIFY` | いいえ | なし | `https` の書き先のサーバー証明書の検証を省く（`1` / `true` / `yes`）。自己署名のオンプレ収集器向け |
 | `KEKKAI_OTLP_METRICS_INTERVAL_MS` | いいえ | `60000` | メトリクスの書き出しの間隔（ミリ秒。1000〜3600000） |
 
-- 書き先は導入者が環境変数で指定する信頼できる設定値として扱うため、プライベートアドレスや環回（`localhost:4318` のサイドカー收集器など）にも送れます。Slack や承認結果のコールバックのような「外部入力由来の送信先」に課している公開アドレスの制約は、ここでは課していません。
+- 書き先は導入者が環境変数で指定する信頼できる設定値として扱うため、プライベートアドレスや環回（`localhost:4318` のサイドカー収集器など）にも送れます。Slack や承認結果のコールバックのような「外部入力由来の送信先」に課している公開アドレスの制約は、ここでは課していません。
 - リソースの属性は `service.name=kekkai` と `service.version`（ビルドに埋め込まれたバージョン）です。
 - 停止時は、監査ログのキューを空にしたあとで、バッファに残ったスパンと最後のメトリクスを書き出してから終了します（ベストエフォート）。
+- 書き出しに失敗したときは `テレメトリを書き出せませんでした` の warn ログに出ます。失敗した分は SDK の再試行（最長1分）のあとに捨てられ、判定・承認・監査ログには影響しません。
 
 ## 2. スパン
 
@@ -60,7 +61,7 @@ Kekkai-AI は OpenTelemetry に対応しています。**既定は無効**です
 
 OTLP 対応の監視基盤でそのまま見られます。
 
-- **Grafana**: Grafana Alloy / OpenTelemetry Collector をサイドカーかホストに置き、`KEKKAI_OTLP_ENDPOINT` をその收集器に向ける。Tempo（トレース）・Loki／Prometheus（メトリクス）に転送する。
+- **Grafana**: Grafana Alloy / OpenTelemetry Collector をサイドカーかホストに置き、`KEKKAI_OTLP_ENDPOINT` をその収集器に向ける。Tempo（トレース）・Loki／Prometheus（メトリクス）に転送する。
 - **Datadog**: Datadog Agent の OTLP 取り込み（既定 `http://localhost:4318`）に向ける。`DD_API_KEY` は Agent 側に置く（Kekkai-AI には渡さない。渡すときは `KEKKAI_OTLP_HEADERS` を使う）。
 
 OpenTelemetry Collector の最小の設定例（メトリクスを Grafana Cloud へ）:
@@ -86,7 +87,7 @@ service:
       exporters: [otlphttp/grafana]
 ```
 
-Kekkai-AI 側の設定は、この收集器に向けるだけです:
+Kekkai-AI 側の設定は、この収集器に向けるだけです:
 
 ```bash
 KEKKAI_OTLP_ENDPOINT=http://otelcol:4318
@@ -95,10 +96,10 @@ KEKKAI_OTLP_HEADERS="Authorization=Bearer <collector の認証>"
 
 ## 5. 無効時の動作
 
-`KEKKAI_OTLP_ENDPOINT` を設定しない限り、OpenTelemetry の SDK は組み込まれません。トレーサーが nil のため、経路にスパンの作成や文脈の受け取りの処理が現れず、決定論経路のレイテンシはこの機能の追加前と変わりません（測定値は [ベンチマーク](benchmarks.md) を参照）。OTLP 書き出しの実装は、スパンだけを書き出す構成（`KEKKAI_OTLP_HEADERS` の認証が不要な環境など）にも対応しています。
+`KEKKAI_OTLP_ENDPOINT` を設定しない限り、OpenTelemetry の SDK は組み込まれません。トレーサーが nil のため、経路にスパンの作成や文脈の受け取りの処理が現れず、決定論経路のレイテンシはこの機能の追加前と変わりません（測定値は [ベンチマーク](benchmarks.md) を参照）。
 
 ## 6. 検証（テスト）
 
 - 既定無効: エンドポイント未設定のときは、書き出しの組み立て自体が行われない（`internal/otelx`）。
-- 書き出し: 模擬收集器に対して、スパンとメトリクスが OTLP/HTTP（protobuf）で届くこと、認証のヘッダが載ることをテストで確認（`internal/otelx`）。
+- 書き出し: 模擬収集器に対して、スパンとメトリクスが OTLP/HTTP（protobuf）で届くこと、認証のヘッダが載ることをテストで確認（`internal/otelx`）。
 - スパンの内容: 経路のスパンの名前（パターン）と属性、審査のスパンの判定・ルールID・承認レコードのID、**原文が載らないこと**、`traceparent` の連結をテストで確認（`internal/api`）。

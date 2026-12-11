@@ -6,6 +6,7 @@ package otelx
 import (
 	"context"
 	"crypto/tls"
+	"log/slog"
 	"net/url"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	prombridge "go.opentelemetry.io/contrib/bridges/prometheus"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
@@ -33,7 +35,7 @@ type Options struct {
 	// Headers は、書き出しのリクエストに載せるヘッダ（例: 認証のヘッダ）。
 	Headers map[string]string
 
-	// InsecureSkipVerify は、https の書き先のサーバー証明書の検証を省く（自己署名のオンプレ收集器向け）。
+	// InsecureSkipVerify は、https の書き先のサーバー証明書の検証を省く（自己署名のオンプレ収集器向け）。
 	InsecureSkipVerify bool
 
 	// MetricsInterval は、メトリクスの書き出しの間隔（既定60秒。1秒〜1時間）。
@@ -78,21 +80,19 @@ func New(opts Options) (*Telemetry, error) {
 
 	// 環回・プライベートのアドレスも認める: 書き先はデプロイ担当者が環境変数で
 	// 指定する信頼できる設定値であり、Slack や response_url のような外部入力では
-	// ない。サイドカーの收集器（localhost:4318 など）を指すのが普通なので、
+	// ない。サイドカーの収集器（localhost:4318 など）を指すのが普通なので、
 	// httpx.NewOutboundClient のような公開アドレスの制約はここでは課さない。
 
 	if opts.MetricsInterval == 0 {
 		opts.MetricsInterval = time.Minute
 	}
 
-	// 書き先のURL。基点に経路（パス）がなければ、信号ごとの標準の経路を補う
+	// 書き先のURL。基点の後ろに、信号ごとの標準の経路を補う
 	// （スパンは /v1/traces、メトリクスは /v1/metrics。OTEL_EXPORTER_OTLP_ENDPOINT と同じ規約）。
-	// 基点に経路があるときは、それをそのまま両方の書き先に使う（リバースプロキシの前置きなど）。
+	// 基点に経路があるときは、その後ろに補う（http://host/otlp → http://host/otlp/v1/traces）。
+	// exporter は渡されたURLのパスをそのまま使い、経路を補わないため、ここで必ず補う。
 	base := strings.TrimRight(opts.Endpoint, "/")
 	traceURL, metricURL := base+"/v1/traces", base+"/v1/metrics"
-	if u.Path != "" && u.Path != "/" {
-		traceURL, metricURL = opts.Endpoint, opts.Endpoint
-	}
 
 	// スパンの書き出し。
 	traceExp, err := otlptracehttp.New(context.Background(),
@@ -162,7 +162,7 @@ func tlsOption(scheme string, skip bool) otlptracehttp.Option {
 		return otlptracehttp.WithTLSClientConfig(nil)
 	}
 	// OTLP の SDK の既定の TLS もサーバー証明書を検証する。InsecureSkipVerify=true
-	// は検証を省く設定で、自己署名のオンプレ收集器向け。
+	// は検証を省く設定で、自己署名のオンプレ収集器向け。
 	return otlptracehttp.WithTLSClientConfig(&tls.Config{InsecureSkipVerify: skip})
 }
 
@@ -205,4 +205,13 @@ func (t *Telemetry) Shutdown(ctx context.Context) error {
 		return merr
 	}
 	return serr
+}
+
+// LogExportFailures は、SDK が報告する書き出しの失敗を、渡されたロガーの warn として出す。
+// 既定のままだと SDK は失敗を標準のログ（stderr・JSON でない書式）に出すため、書き出しを有効にした
+// ときだけ呼ぶ。失敗しても判定・承認・監査ログには影響しない。
+func LogExportFailures(log *slog.Logger) {
+	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
+		log.Warn("テレメトリを書き出せませんでした", "error", err.Error())
+	}))
 }

@@ -8,7 +8,7 @@ What gets exported are **operational signals only** — the verdict, the rule ID
 
 | Environment variable | Required | Default | Meaning |
 | --- | --- | --- | --- |
-| `KEKKAI_OTLP_ENDPOINT` | no | unset (disabled) | Base URL of the OTLP/HTTP endpoint (e.g. `http://localhost:4318`). Spans go to `{endpoint}/v1/traces` and metrics to `{endpoint}/v1/metrics`. If the base URL includes a path, both signals are sent to that path (for a reverse proxy prefix) |
+| `KEKKAI_OTLP_ENDPOINT` | no | unset (disabled) | Base URL of the OTLP/HTTP endpoint (e.g. `http://localhost:4318`). Spans go to `{endpoint}/v1/traces` and metrics to `{endpoint}/v1/metrics`. If the base URL includes a path, the signal path is appended after it (`http://host/otlp` sends to `/otlp/v1/traces` and `/otlp/v1/metrics`, for a reverse proxy prefix). Credentials in the URL (`user:password@`) are not accepted; authenticate with `KEKKAI_OTLP_HEADERS` |
 | `KEKKAI_OTLP_HEADERS` | no | unset | Headers attached to export requests (`key=value`, comma-separated, e.g. `Authorization=Bearer xxx`) for monitoring-backend authentication. Values are never logged |
 | `KEKKAI_OTLP_TLS_SKIP_VERIFY` | no | unset | Skip server certificate verification for `https` endpoints (`1` / `true` / `yes`) for self-signed on-prem collectors |
 | `KEKKAI_OTLP_METRICS_INTERVAL_MS` | no | `60000` | Metric export interval in milliseconds (1000–3600000) |
@@ -16,6 +16,7 @@ What gets exported are **operational signals only** — the verdict, the rule ID
 - The endpoint is deployer-provided trusted configuration, so private and loopback addresses are allowed (a `localhost:4318` sidecar collector is the normal case). The public-address-only restriction that applies to externally derived destinations (Slack, approval callbacks) is intentionally not applied here.
 - Resource attributes are `service.name=kekkai` and `service.version` (the build-embedded version).
 - On shutdown, after the audit queue is drained, buffered spans and the final metric batch are flushed (best effort).
+- A failed export is reported as a `テレメトリを書き出せませんでした` warning log. Failed batches are dropped after the SDK's retry window (up to one minute) and never affect verdicts, approvals, or the audit log.
 
 ## 2. Spans
 
@@ -93,7 +94,7 @@ KEKKAI_OTLP_HEADERS="Authorization=Bearer <collector auth>"
 
 ## 5. When disabled
 
-Unless `KEKKAI_OTLP_ENDPOINT` is set, no OpenTelemetry SDK is assembled at all: with a nil tracer, no span creation or context propagation code runs on any route, so deterministic-path latency is unchanged from before this feature ([benchmarks](benchmarks.en.md)). Exports can also be configured spans-only (when no collector authentication is needed).
+Unless `KEKKAI_OTLP_ENDPOINT` is set, no OpenTelemetry SDK is assembled at all: with a nil tracer, no span creation or context propagation code runs on any route, so deterministic-path latency is unchanged from before this feature ([benchmarks](benchmarks.en.md)).
 
 ## 6. Verification (tests)
 
