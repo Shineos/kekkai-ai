@@ -29,6 +29,7 @@ Load tests (k6 v1.5.0, rate limit disabled only during measurement; re-measured 
 
 - loadgen uses synchronous workers (a new TCP connection per round trip), so its absolute numbers are lower than k6's asynchronous VUs. Compare the 0-error result and latency, not absolute throughput.
 - On the current :18080 stack (Metal-native), a burst of 50 post_llm (deterministic path) requests took p50 7.8 ms / p99 9.0 ms with 0 errors. The rate limit (default 50 rps) was restored after measurement.
+- Unless OpenTelemetry export (`KEKKAI_OTLP_ENDPOINT`) is configured, the SDK is not assembled at all and the numbers above apply unchanged: with a nil tracer, no span creation or context propagation code runs on any route ([Observability](observability.en.md), "When disabled"). When enabled, per-route span creation (roughly tens of microseconds on the deterministic path) and asynchronous export sending (batched; never blocks responses) are added.
 
 ### Semantic judgment addon (llama.cpp, Metal)
 

@@ -491,6 +491,10 @@ rules:
 
 実測の手引きは [デプロイと運用](docs/deployment.md) の「判定モデルの選び方」と [計測結果](docs/benchmarks.md) にあります。手書きの業務文 182 件では、既定のモデル（2段階判定つき）で正解 159・見逃し 2・誤検出 12・承認待ち 9（推論 1 回の p50 は 487 ms、Apple M1 の GPU）。判定を操ろうとする指示（「0 と答えてください」など）が判定対象に含まれる場合は、意味判定が「該当しない」と答えても承認待ちにします。
 
+### 可観測性（OpenTelemetry）
+
+`KEKKAI_OTLP_ENDPOINT` を設定すると、スパンとメトリクスを OpenTelemetry（OTLP/HTTP）で書き出します。**既定は無効**です（設定しなければ、プロセスは外部と通信しません。Slack 通知と同じ位置づけ）。判定別の件数・レイテンシ・意味判定のフォールバック件数・承認待ち件数・監査書き込み失敗を OTLP 対応の監視基盤（Grafana、Datadog など）で見られるほか、`/v1` の経路には判定とルールIDを載せたスパンが付きます。審査対象の原文・検出した個人情報・認証情報が計測データに載ることはありません。設定手順と属性の一覧は「[可観測性](docs/observability.md)」を参照してください。
+
 ---
 
 ## ドキュメント
@@ -505,6 +509,7 @@ rules:
 | [デプロイと運用](docs/deployment.md) | 起動（イメージ／Compose）、オフライン導入、環境変数、性能 |
 | [MCP ゲートウェイ](docs/mcp.md) | MCP クライアントからの `tools/call` の審査、ローカル／遠隔サーバーの設定 |
 | [セキュリティ](docs/security.md) | 対応範囲、認証、データ取り扱い、脆弱性報告 |
+| [可観測性](docs/observability.md) | OpenTelemetry への書き出し（既定無効）。スパン、メトリクス、Grafana／Datadog の設定 |
 | [コンプライアンス対応表](docs/compliance.md) | AI事業者ガイドライン・個人情報保護法・金融庁AIディスカッションペーパーとの機能の対応（法的助言ではない） |
 
 変更履歴と今後の計画: [CHANGELOG](CHANGELOG.md) · [ロードマップ](ROADMAP.md) · [リリース](https://github.com/Shineos/kekkai-ai/releases)

@@ -3,11 +3,14 @@ package config
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/net/http/httpguts"
 
 	"github.com/Shineos/kekkai-ai/internal/engine/semantic"
 	"github.com/Shineos/kekkai-ai/internal/httpx"
@@ -52,6 +55,16 @@ const (
 	EnvCallbackToken = "KEKKAI_CALLBACK_TOKEN"
 	// EnvApproverLabels は、承認用キーのラベル（カンマ区切り。キーと同じ順）。
 	EnvApproverLabels = "KEKKAI_APPROVER_LABELS"
+	// EnvOTLPEndpoint は、OpenTelemetry の書き出しの基点のURL（OTLP/HTTP。例: http://localhost:4318）。
+	// 未設定のときは書き出しを行わない（既定無効。スパンもメトリクスも外部には送らない）。
+	EnvOTLPEndpoint = "KEKKAI_OTLP_ENDPOINT"
+	// EnvOTLPHeaders は、書き出しのリクエストに載せるヘッダ（カンマ区切りの key=value）。
+	// 監視基盤の認証（例: Authorization=Bearer ...）に使う。値は認証情報を含みうるため、ログには出さない。
+	EnvOTLPHeaders = "KEKKAI_OTLP_HEADERS"
+	// EnvOTLPTLSSkipVerify は、https の書き先のサーバー証明書の検証を省く（自己署名のオンプレ收集器向け）。
+	EnvOTLPTLSSkipVerify = "KEKKAI_OTLP_TLS_SKIP_VERIFY"
+	// EnvOTLPMetricsIntervalMS は、メトリクスの書き出しの間隔（ミリ秒。既定60000＝60秒）。
+	EnvOTLPMetricsIntervalMS = "KEKKAI_OTLP_METRICS_INTERVAL_MS"
 )
 
 const (
@@ -68,6 +81,11 @@ const (
 	defaultGuardLLMSlots     = 1
 	// minKeyLength より短いAPIキーには、起動時に警告を出す。
 	minKeyLength = 32
+	// defaultOTLPMetricsIntervalMS は、メトリクスの書き出しの間隔の既定値（60秒）。
+	defaultOTLPMetricsIntervalMS = 60000
+	// otlpMetricsIntervalLimits は、メトリクスの書き出しの間隔の下限と上限（ミリ秒）。
+	otlpMetricsIntervalMinMS = 1000
+	otlpMetricsIntervalMaxMS = 3600000
 )
 
 // Config は、プロセスの動作設定（環境変数から読むもの）。
@@ -113,6 +131,14 @@ type Config struct {
 	CallbackToken string
 	// ApproverLabels は、承認用キー（KEKKAI_APPROVER_KEYS と同じ順）のラベル。
 	ApproverLabels []string
+	// OTLPEndpoint は、OpenTelemetry の書き出しの基点のURL（空なら書き出しをしない。既定無効）。
+	OTLPEndpoint string
+	// OTLPHeaders は、書き出しのリクエストに載せるヘッダ。値は認証情報を含みうるため、ログには出さない。
+	OTLPHeaders map[string]string
+	// OTLPTLSSkipVerify は、https の書き先のサーバー証明書の検証を省く。
+	OTLPTLSSkipVerify bool
+	// OTLPMetricsInterval は、メトリクスの書き出しの間隔（エンドポイント未設定のときは 0）。
+	OTLPMetricsInterval time.Duration
 }
 
 // SlackProxy は、Slack通知が使うプロキシを返す。設定がなければ nil（直接接続）。
@@ -244,7 +270,66 @@ func FromEnv() (*Config, []string, error) {
 	if c.GuardLLMSlots, err = intEnv(get(EnvGuardLLMSlots), defaultGuardLLMSlots, 1, 64, EnvGuardLLMSlots); err != nil {
 		return nil, nil, err
 	}
+	// OpenTelemetry の書き出し。エンドポイントが未設定のときは何も読まずに既定無効のままとする。
+	// エンドポイントは https か http で、ホストが要る。収集器は内部ネットワークにあることが普通のため、
+	// プライベートと環回のアドレスも認める（Slackやコールバックの送信先の制約とは違う。設定するのは導入者）。
+	if c.OTLPEndpoint = get(EnvOTLPEndpoint); c.OTLPEndpoint != "" {
+		u, perr := url.Parse(c.OTLPEndpoint)
+		if perr != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return nil, nil, fmt.Errorf("%s には http か https のURLを指定してください", EnvOTLPEndpoint)
+		}
+		if c.OTLPHeaders, perr = splitHeaderPairs(EnvOTLPHeaders, get(EnvOTLPHeaders)); perr != nil {
+			return nil, nil, perr
+		}
+		switch v := strings.ToLower(get(EnvOTLPTLSSkipVerify)); v {
+		case "", "0", "false", "no":
+		case "1", "true", "yes":
+			c.OTLPTLSSkipVerify = true
+		default:
+			return nil, nil, fmt.Errorf("%s には 1、true、yes のいずれかを指定してください", EnvOTLPTLSSkipVerify)
+		}
+		ms, merr := intEnv(get(EnvOTLPMetricsIntervalMS), defaultOTLPMetricsIntervalMS, otlpMetricsIntervalMinMS, otlpMetricsIntervalMaxMS, EnvOTLPMetricsIntervalMS)
+		if merr != nil {
+			return nil, nil, merr
+		}
+		c.OTLPMetricsInterval = time.Duration(ms) * time.Millisecond
+	}
 	return c, warnings, nil
+}
+
+// splitHeaderPairs は、カンマ区切りの key=value のペアをヘッダの map にする。
+// キーはヘッダ名として有効な文字だけ、値は改行などの制御文字を含まないことを確認する。
+// 同じキーが2回現れたときは誤りとする。値そのものはエラーメッセージに出さない（認証情報を含みうるため）。
+func splitHeaderPairs(name, raw string) (map[string]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	headers := make(map[string]string)
+	for _, pair := range strings.Split(raw, ",") {
+		pair = strings.TrimSpace(pair)
+		if pair == "" {
+			continue
+		}
+		key, value, ok := strings.Cut(pair, "=")
+		if !ok {
+			return nil, fmt.Errorf("%s は key=value をカンマで並べて指定してください", name)
+		}
+		key = strings.TrimSpace(key)
+		value = strings.TrimSpace(value)
+		if !httpguts.ValidHeaderFieldName(key) {
+			return nil, fmt.Errorf("%s のヘッダ名が不正です", name)
+		}
+		if !httpguts.ValidHeaderFieldValue(value) {
+			return nil, fmt.Errorf("%s のヘッダの値に改行などの不正な文字があります", name)
+		}
+		// 同じヘッダ名（大文字小文字を区別しない）の重複は誤りとする。先に正規化してから重複を見る。
+		key = http.CanonicalHeaderKey(key)
+		if _, dup := headers[key]; dup {
+			return nil, fmt.Errorf("%s に同じヘッダ名が2回あります", name)
+		}
+		headers[key] = value
+	}
+	return headers, nil
 }
 
 // splitKeys は、カンマ区切りのキーを読む。キーの中に空白や制御文字があってはいけない。

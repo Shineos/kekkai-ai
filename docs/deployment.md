@@ -159,6 +159,10 @@ helm install kekkai deploy/helm/kekkai --namespace kekkai \
 | `KEKKAI_RETENTION_DAYS` | `90` | 監査ログと承認レコードの保持日数 |
 | `SLACK_WEBHOOK_URL` | なし | SlackのIncoming WebhookのURL（ポリシーの `review.notify.webhook_url` が参照する） |
 | `KEKKAI_SLACK_PROXY_URL` | なし | Slack通知が使うプロキシのURL（`http` か `https`）。認証情報を含められます。汎用の `HTTPS_PROXY` などは読み込みません |
+| `KEKKAI_OTLP_ENDPOINT` | なし（無効） | OpenTelemetry への書き出しの基点のURL（OTLP/HTTP。例: `http://otelcol:4318`）。設定したときだけ、スパンとメトリクスを書き出します（Slack通知と同じ位置づけ。設定しなければ外部とは通信しません）。詳細は「[可観測性](observability.md)」 |
+| `KEKKAI_OTLP_HEADERS` | なし | 書き出しのリクエストに載せるヘッダ（`key=value` をカンマで並べる。例: `Authorization=Bearer xxx`）。監視基盤の認証に使います。値はログに出ません |
+| `KEKKAI_OTLP_TLS_SKIP_VERIFY` | なし | `https` の書き先のサーバー証明書の検証を省く（`1` / `true` / `yes`）。自己署名のオンプレ收集器向け |
+| `KEKKAI_OTLP_METRICS_INTERVAL_MS` | `60000` | メトリクスの書き出しの間隔（ミリ秒。1000〜3600000） |
 
 APIキーは環境変数かシークレット管理サービスから渡してください。設定ファイルやイメージには含めないでください。
 

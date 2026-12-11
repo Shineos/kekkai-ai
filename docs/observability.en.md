@@ -1,0 +1,102 @@
+# Observability (OpenTelemetry)
+
+Kekkai-AI supports OpenTelemetry. **It is disabled by default.** Only when `KEKKAI_OTLP_ENDPOINT` is set does the server export spans and metrics over OTLP/HTTP (same positioning as Slack notifications: with no configuration, the process talks to nothing).
+
+What gets exported are **operational signals only** — the verdict, the rule IDs behind it, and timings. The raw reviewed text, any detected personal data, and credentials (API keys, headers) never appear in spans or metrics, following the same principle as the audit log.
+
+## 1. Configuration
+
+| Environment variable | Required | Default | Meaning |
+| --- | --- | --- | --- |
+| `KEKKAI_OTLP_ENDPOINT` | no | unset (disabled) | Base URL of the OTLP/HTTP endpoint (e.g. `http://localhost:4318`). Spans go to `{endpoint}/v1/traces` and metrics to `{endpoint}/v1/metrics`. If the base URL includes a path, both signals are sent to that path (for a reverse proxy prefix) |
+| `KEKKAI_OTLP_HEADERS` | no | unset | Headers attached to export requests (`key=value`, comma-separated, e.g. `Authorization=Bearer xxx`) for monitoring-backend authentication. Values are never logged |
+| `KEKKAI_OTLP_TLS_SKIP_VERIFY` | no | unset | Skip server certificate verification for `https` endpoints (`1` / `true` / `yes`) for self-signed on-prem collectors |
+| `KEKKAI_OTLP_METRICS_INTERVAL_MS` | no | `60000` | Metric export interval in milliseconds (1000–3600000) |
+
+- The endpoint is deployer-provided trusted configuration, so private and loopback addresses are allowed (a `localhost:4318` sidecar collector is the normal case). The public-address-only restriction that applies to externally derived destinations (Slack, approval callbacks) is intentionally not applied here.
+- Resource attributes are `service.name=kekkai` and `service.version` (the build-embedded version).
+- On shutdown, after the audit queue is drained, buffered spans and the final metric batch are flushed (best effort).
+
+## 2. Spans
+
+When enabled, every `/v1` route gets a server span. Span names are route patterns (e.g. `POST /v1/evaluate`, `GET /v1/reviews/{id}`) — per-record paths (review IDs) never appear in span names, keeping cardinality low. Attributes use the HTTP semantic convention names.
+
+| Attribute | Example | Meaning |
+| --- | --- | --- |
+| `http.request.method` | `POST` | Method |
+| `http.route` | `/v1/evaluate` | Route template (without method) |
+| `http.response.status_code` | `200` | Response status code |
+
+`POST /v1/evaluate` additionally gets a child internal span (named `evaluate`) covering the verdict. Its attributes follow the GenAI semantic conventions namespace.
+
+| Attribute | Example | Meaning |
+| --- | --- | --- |
+| `gen_ai.operation.name` | `evaluate` | Operation name for the guardrail verdict |
+| `kekkai.evaluate.phase` | `pre_llm` | Review phase (`pre_llm` / `post_llm`) |
+| `kekkai.evaluate.decision` | `BLOCK` | Verdict (`ALLOW` / `BLOCK` / `HUMAN_REVIEW`) |
+| `kekkai.evaluate.rule_ids` | `["my_number"]` | Rule IDs behind the verdict |
+| `kekkai.evaluate.degraded` | `false` | Whether the verdict fell back to the safe side (semantic timeout, etc.) |
+| `kekkai.evaluate.review_id` | `rvw_...` | Review record ID (only when a review was created) |
+
+If the caller sends a `traceparent` header (W3C Trace Context), the route span joins that trace (Baggage is not accepted). Otherwise this is the trace root. Routes outside `/v1` (health probes, `/metrics` scraping) create no spans. Authentication failures (401/403/429) happen before the route span starts and therefore show up in `kekkai_http_requests_total`, not in spans.
+
+## 3. Metrics
+
+The Prometheus metrics the server already aggregates (`kekkai_*`) are bridged into OTLP metrics as-is, so both `/metrics` (Prometheus format) and OTLP carry the same values at the same granularity.
+
+Key series (full list in `internal/metrics/metrics.go` and [benchmarks](benchmarks.en.md)):
+
+| Metric | Meaning |
+| --- | --- |
+| `kekkai_evaluate_requests_total` (decision / phase) | Verdict counts |
+| `kekkai_evaluate_duration_seconds` (phase) | Verdict latency histogram |
+| `kekkai_llm_requests_total` (role / result) | Semantic-judgment addon calls (`result=timeout` / `fallback` are the fallback counts) |
+| `kekkai_reviews_total` / `kekkai_reviews_pending` | Review record states and pending count |
+| `kekkai_audit_write_failures_total` | Audit write failures |
+| `kekkai_notify_total` (result) | Slack notification results |
+| `kekkai_http_requests_total` (route / status) | Per-route responses (including auth failures) |
+
+## 4. Examples (Grafana / Datadog)
+
+- **Grafana**: run Grafana Alloy or the OpenTelemetry Collector as a sidecar or on the host and point `KEKKAI_OTLP_ENDPOINT` at it; forward to Tempo (traces) and Loki/Prometheus (metrics).
+- **Datadog**: point at the Datadog Agent's OTLP intake (default `http://localhost:4318`). Keep `DD_API_KEY` on the Agent side; if the collector itself needs auth, use `KEKKAI_OTLP_HEADERS`.
+
+Minimal OpenTelemetry Collector config (metrics and traces to Grafana Cloud):
+
+```yaml
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+exporters:
+  otlphttp/grafana:
+    endpoint: https://otlp-gw-prod-xx.grafana.net/otlp
+    headers:
+      Authorization: Basic <base64 of instance id:token>
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      exporters: [otlphttp/grafana]
+    traces:
+      receivers: [otlp]
+      exporters: [otlphttp/grafana]
+```
+
+Server side, point the server at the collector:
+
+```bash
+KEKKAI_OTLP_ENDPOINT=http://otelcol:4318
+KEKKAI_OTLP_HEADERS="Authorization=Bearer <collector auth>"
+```
+
+## 5. When disabled
+
+Unless `KEKKAI_OTLP_ENDPOINT` is set, no OpenTelemetry SDK is assembled at all: with a nil tracer, no span creation or context propagation code runs on any route, so deterministic-path latency is unchanged from before this feature ([benchmarks](benchmarks.en.md)). Exports can also be configured spans-only (when no collector authentication is needed).
+
+## 6. Verification (tests)
+
+- Disabled by default: with no endpoint configured, the export machinery is never assembled (`internal/otelx`).
+- Export: a mock collector receives spans and metrics as OTLP/HTTP (protobuf) with the configured auth header (`internal/otelx`).
+- Span content: route span names (patterns) and attributes, verdict/rule-ID/review-ID attributes on the verdict span, **absence of raw reviewed text**, and `traceparent` linkage are all covered by tests (`internal/api`).

@@ -162,6 +162,10 @@ The variables the `kekkai` container reads directly are as follows. Use them whe
 | `KEKKAI_RETENTION_DAYS` | `90` | Retention days for the audit log and approval records |
 | `SLACK_WEBHOOK_URL` | none | URL of the Slack Incoming Webhook (referenced by the policy's `review.notify.webhook_url`) |
 | `KEKKAI_SLACK_PROXY_URL` | none | URL of the proxy used for Slack notifications (`http` or `https`). Credentials can be included. Generic `HTTPS_PROXY` and the like are not read |
+| `KEKKAI_OTLP_ENDPOINT` | none (disabled) | Base URL of the OpenTelemetry export endpoint (OTLP/HTTP, e.g. `http://otelcol:4318`). Spans and metrics are exported only when this is set (same positioning as Slack notifications: unset means no external communication). See [Observability](observability.en.md) |
+| `KEKKAI_OTLP_HEADERS` | none | Headers attached to export requests (`key=value`, comma-separated, e.g. `Authorization=Bearer xxx`) for monitoring-backend authentication. Values are never logged |
+| `KEKKAI_OTLP_TLS_SKIP_VERIFY` | none | Skip server certificate verification for `https` endpoints (`1` / `true` / `yes`), for self-signed on-prem collectors |
+| `KEKKAI_OTLP_METRICS_INTERVAL_MS` | `60000` | Metric export interval in milliseconds (1000–3600000) |
 
 Pass API keys via environment variables or a secret management service. Do not put them in configuration files or images.
 

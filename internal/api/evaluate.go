@@ -9,6 +9,9 @@ import (
 	"net/http"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+
 	"github.com/Shineos/kekkai-ai/internal/audit"
 	"github.com/Shineos/kekkai-ai/internal/engine"
 	"github.com/Shineos/kekkai-ai/internal/engine/model"
@@ -71,10 +74,32 @@ func (s *Server) evaluate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	start := time.Now()
+	// 審査の実行。書き出しが有効なときは、判定を覆うスパンに結果を載せる（原文は載せない）。
+	ctx, evalSpan := s.evaluateSpan(ctx)
+	defer func() {
+		if evalSpan != nil {
+			evalSpan.End()
+		}
+	}()
 	res, err := s.opts.Engine.Evaluate(ctx, s.opts.Policy, input)
-	if err != nil {
-		s.internal(w, r, "審査を完了できませんでした", err)
-		return
+	if evalSpan != nil {
+		if err != nil {
+			evalSpan.RecordError(err)
+			evalSpan.SetStatus(codes.Error, "審査を完了できませんでした")
+		}
+		if res != nil {
+			allReasons := engine.Reasons(res.Items)
+			ruleIDs := make([]string, 0, len(allReasons))
+			for _, reason := range allReasons {
+				ruleIDs = append(ruleIDs, reason.Rule)
+			}
+			evalSpan.SetAttributes(
+				attribute.StringSlice("kekkai.evaluate.rule_ids", ruleIDs),
+				attribute.String("kekkai.evaluate.phase", input.Phase),
+				attribute.String("kekkai.evaluate.decision", res.Decision().String()),
+				attribute.Bool("kekkai.evaluate.degraded", res.Degraded),
+			)
+		}
 	}
 	elapsed := time.Since(start)
 	latencyMS := float64(elapsed.Microseconds()) / 1000
@@ -97,6 +122,10 @@ func (s *Server) evaluate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		resp.ReviewID, resp.RequestHash = prepared.Review.ID, requestHash
+		// 承認レコードができたら、そのIDを審査のスパンに載せる（スパンと承認レコードの対応）。
+		if evalSpan != nil {
+			evalSpan.SetAttributes(attribute.String("kekkai.evaluate.review_id", resp.ReviewID))
+		}
 	}
 	respRaw, err := json.Marshal(resp)
 	if err != nil {
