@@ -102,6 +102,24 @@ To notify pending reviews to Slack, set `SLACK_WEBHOOK_URL` before starting ("Sl
 
 If startup fails, `docker compose up -d --wait` stops with an error. You can check the cause with `docker compose logs kekkai` (unset API keys, policy errors, missing semantic addon configuration, and so on). Because the API keys are not required by any of these commands, `docker compose ps`, `logs`, and `down` can be run from a terminal where no key is set.
 
+### Kubernetes (Helm)
+
+A single-replica Helm chart lives in [`deploy/helm/kekkai`](../deploy/helm/kekkai/README.md).
+Keep the replica count at 1: the store is SQLite.
+
+```bash
+kubectl create namespace kekkai
+kubectl -n kekkai create secret generic kekkai-keys \
+  --from-literal=KEKKAI_EVALUATOR_KEYS="$(openssl rand -hex 32)" \
+  --from-literal=KEKKAI_APPROVER_KEYS="$(openssl rand -hex 32)" \
+  --from-literal=KEKKAI_ADMIN_KEYS="$(openssl rand -hex 32)"
+
+helm install kekkai deploy/helm/kekkai --namespace kekkai \
+  --set auth.existingSecret=kekkai-keys
+```
+
+See the chart [README](../deploy/helm/kekkai/README.md) for values, upgrades, and limits.
+
 ## 4. Deploy offline (closed network)
 
 1. **Build the image.** Get the repository on an internet-connected machine and run `docker compose build`.

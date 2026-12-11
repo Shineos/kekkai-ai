@@ -1,0 +1,77 @@
+# 既定値。変更するときは -f values.yaml か --set で上書きする。
+#
+# 重要: SQLite を使うため replicaCount は 1 のままにする。
+# 2 つ以上の Pod が同じ DB を書き込むと破損する。HA が必要なら Postgres 対応を待つこと。
+
+image:
+  repository: ghcr.io/shineos/kekkai-ai
+  # 空なら appVersion（例: v0.3.1）を使う。
+  tag: ""
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+service:
+  type: ClusterIP
+  port: 8080
+
+# 認証キーは Secret から読む。Secret には次のキーを入れる:
+#   KEKKAI_EVALUATOR_KEYS（必須）, KEKKAI_APPROVER_KEYS, KEKKAI_ADMIN_KEYS
+# 例:
+#   kubectl create secret generic kekkai-keys \
+#     --from-literal=KEKKAI_EVALUATOR_KEYS="$(openssl rand -hex 32)" \
+#     --from-literal=KEKKAI_APPROVER_KEYS="$(openssl rand -hex 32)" \
+#     --from-literal=KEKKAI_ADMIN_KEYS="$(openssl rand -hex 32)"
+auth:
+  existingSecret: ""
+
+persistence:
+  enabled: true
+  size: 1Gi
+  accessMode: ReadWriteOnce
+  # 空なら既定の StorageClass。既存の PVC を使う場合は existingClaim を指定する。
+  storageClass: ""
+  existingClaim: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+# 追加の環境変数（SLACK_WEBHOOK_URL、KEKKAI_RETENTION_DAYS など）。
+# 秘密は values に書かず、Secret と extraEnvFrom を使う。
+env: []
+extraEnvFrom: []
+
+podSecurityContext:
+  fsGroup: 65532
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  capabilities:
+    drop:
+      - ALL
+
+probes:
+  readiness:
+    initialDelaySeconds: 3
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+  liveness:
+    initialDelaySeconds: 10
+    periodSeconds: 20
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+nameOverride: ""
+fullnameOverride: ""

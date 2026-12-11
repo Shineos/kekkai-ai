@@ -6,6 +6,11 @@ and versions follow [SemVer](https://semver.org/).
 
 ## Unreleased
 
+### Added
+- **Helm chart** — `deploy/helm/kekkai` deploys the published image with a
+  single replica, a SQLite PVC, readiness and liveness probes, a read-only root
+  filesystem, and keys read from an existing Secret.
+
 ### Docs
 - **Compliance mapping** — `docs/compliance.md` maps the engine's controls to
   the AI事業者ガイドライン principles, the PPC generative-AI alert, and the FSA

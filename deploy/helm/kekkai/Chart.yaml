@@ -1,0 +1,14 @@
+apiVersion: v2
+name: kekkai
+description: Kekkai-AI — an on-premises guardrail engine for AI agents and MCP tool calls
+type: application
+version: 0.1.0
+appVersion: "v0.3.1"
+home: https://github.com/Shineos/kekkai-ai
+sources:
+  - https://github.com/Shineos/kekkai-ai
+keywords:
+  - ai
+  - guardrail
+  - mcp
+  - security
