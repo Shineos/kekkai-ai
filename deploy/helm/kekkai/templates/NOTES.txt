@@ -1,0 +1,27 @@
+{{- $fullname := include "kekkai.fullname" . -}}
+{{- $secret := .Values.auth.existingSecret | default "kekkai-keys" -}}
+Kekkai-AI を起動しました。
+
+1. 認証キーの Secret
+   {{- if .Values.auth.existingSecret }}
+   Secret `{{ .Values.auth.existingSecret }}` を使います（KEKKAI_EVALUATOR_KEYS など）。
+   {{- else }}
+   Secret が未指定です。次のように作成してから再インストールしてください:
+     kubectl -n {{ .Release.Namespace }} create secret generic {{ $secret }} \
+       --from-literal=KEKKAI_EVALUATOR_KEYS="$(openssl rand -hex 32)" \
+       --from-literal=KEKKAI_APPROVER_KEYS="$(openssl rand -hex 32)" \
+       --from-literal=KEKKAI_ADMIN_KEYS="$(openssl rand -hex 32)"
+   {{- end }}
+
+2. 接続確認
+     kubectl -n {{ .Release.Namespace }} port-forward svc/{{ $fullname }} 8080:{{ .Values.service.port }}
+     curl http://127.0.0.1:8080/readyz
+   管理画面: http://127.0.0.1:8080/admin/
+
+3. イメージの署名を確認する
+     cosign verify \
+       --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+       --certificate-identity-regexp '^https://github.com/Shineos/kekkai-ai/' \
+       {{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}
+
+注意: SQLite を使うため replicaCount は 1 のままにしてください。

@@ -99,6 +99,24 @@ Slackに承認待ちを通知する場合は、起動する前に `SLACK_WEBHOOK
 
 起動できないときは `docker compose up -d --wait` がエラーで止まります。原因は `docker compose logs kekkai` で確認できます（APIキーの未設定、ポリシーの誤り、意味判定アドオンの設定もれなど）。APIキーはどのコマンドでも必須ではないため、キーを設定していないターミナルでも `docker compose ps`、`logs`、`down` は実行できます。
 
+### Kubernetes（Helm）
+
+単一レプリカ前提の Helm チャートを [`deploy/helm/kekkai`](../deploy/helm/kekkai/README.md) に置いています。
+SQLite を使うため、レプリカは 1 のままにしてください。
+
+```bash
+kubectl create namespace kekkai
+kubectl -n kekkai create secret generic kekkai-keys \
+  --from-literal=KEKKAI_EVALUATOR_KEYS="$(openssl rand -hex 32)" \
+  --from-literal=KEKKAI_APPROVER_KEYS="$(openssl rand -hex 32)" \
+  --from-literal=KEKKAI_ADMIN_KEYS="$(openssl rand -hex 32)"
+
+helm install kekkai deploy/helm/kekkai --namespace kekkai \
+  --set auth.existingSecret=kekkai-keys
+```
+
+詳細（values、更新、制約）はチャートの [README](../deploy/helm/kekkai/README.md) を参照してください。
+
 ## 4. オフラインで導入する（閉域網）
 
 1. **イメージを作る。** インターネットに接続できる端末でリポジトリを取得し、`docker compose build` を実行します。

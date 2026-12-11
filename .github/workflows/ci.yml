@@ -114,3 +114,18 @@ jobs:
       - name: Remove the test stack
         if: always()
         run: docker compose down --volumes
+
+  helm:
+    name: Helm chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Lint
+        run: docker run --rm -v "$PWD:/work" -w /work alpine/helm:4.3.3 lint deploy/helm/kekkai
+      - name: Render and validate
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work alpine/helm:4.3.3 \
+            template test deploy/helm/kekkai --set auth.existingSecret=kekkai-keys > "$RUNNER_TEMP/manifests.yaml"
+          docker run --rm -v "$RUNNER_TEMP:/data" ghcr.io/yannh/kubeconform:v0.8.0 \
+            -strict -summary /data/manifests.yaml
