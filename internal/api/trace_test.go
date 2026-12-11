@@ -41,7 +41,7 @@ func spansByName(t *testing.T, sr *tracetest.SpanRecorder, name string) []sdktra
 func attrOf(s sdktrace.ReadOnlySpan, key string) (string, bool) {
 	for _, kv := range s.Attributes() {
 		if string(kv.Key) == key {
-			return kv.Value.Emit(), true
+			return kv.Value.String(), true
 		}
 	}
 	return "", false
@@ -62,7 +62,7 @@ func assertNoRawText(t *testing.T, sr *tracetest.SpanRecorder, sentinel string) 
 	t.Helper()
 	for _, s := range sr.Started() {
 		for _, kv := range s.Attributes() {
-			if emitted := kv.Value.Emit(); strings.Contains(emitted, sentinel) {
+			if emitted := kv.Value.String(); strings.Contains(emitted, sentinel) {
 				t.Errorf("スパン %s の属性 %s に原文が載っています: %s", s.Name(), kv.Key, emitted)
 			}
 		}

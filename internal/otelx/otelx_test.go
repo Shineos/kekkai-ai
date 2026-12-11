@@ -25,7 +25,6 @@ type capture struct {
 	paths  []string
 	auths  []string
 	bodies map[string][]byte
-	badTLS bool
 }
 
 func (c *capture) handler() http.Handler {
