@@ -29,7 +29,17 @@ Load tests (k6 v1.5.0, rate limit disabled only during measurement; re-measured 
 
 - loadgen uses synchronous workers (a new TCP connection per round trip), so its absolute numbers are lower than k6's asynchronous VUs. Compare the 0-error result and latency, not absolute throughput.
 - On the current :18080 stack (Metal-native), a burst of 50 post_llm (deterministic path) requests took p50 7.8 ms / p99 9.0 ms with 0 errors. The rate limit (default 50 rps) was restored after measurement.
-- Unless OpenTelemetry export (`KEKKAI_OTLP_ENDPOINT`) is configured, the SDK is not assembled at all and the numbers above apply unchanged: with a nil tracer, no span creation or context propagation code runs on any route ([Observability](observability.en.md), "When disabled"). When enabled, per-route span creation (roughly tens of microseconds on the deterministic path) and asynchronous export sending (batched; never blocks responses) are added.
+- Unless OpenTelemetry export (`KEKKAI_OTLP_ENDPOINT`) is configured, the SDK is not assembled at all and the numbers above apply unchanged: with a nil tracer, no span creation or context propagation code runs on any route ([Observability](observability.en.md), "When disabled").
+- Measured with export enabled (2026-12-12; Docker Desktop, 16 vCPU, 8 GB: server, load generator, and a mock collector on one Docker network, rate limit raised with `KEKKAI_RATE_LIMIT_RPS=100000`, the deterministic path (post_llm, ALLOW) hammered by synchronous workers for 12 seconds, 3-second warmup before each run, disabled measured before enabled. The mock collector received 335 trace exports and 37 metric exports during the measured runs):
+
+| Config | Concurrency | p50 | p95 | p99 | req/s |
+| --- | --- | --- | --- | --- | --- |
+| Disabled | 10 | 2.1 ms | 9.2 ms | 14.5 ms | 3,165 |
+| Enabled | 10 | 2.0 ms | 8.4 ms | 13.3 ms | 3,376 |
+| Disabled | 100 | 17.9 ms | 105 ms | 167 ms | 3,199 |
+| Enabled | 100 | 17.4 ms | 104 ms | 163 ms | 3,254 |
+
+  The difference with export enabled is within run-to-run variation: span creation is on the order of microseconds on the deterministic path and export is asynchronous batching that never waits on responses. Absolute values are specific to this environment and method (synchronous workers, containers) and will differ elsewhere.
 
 ### Semantic judgment addon (llama.cpp, Metal)
 
