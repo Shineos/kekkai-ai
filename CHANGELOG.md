@@ -4,7 +4,7 @@ All notable changes to Kekkai-AI are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [SemVer](https://semver.org/).
 
-## Unreleased
+## v0.4.0 — 2026-12-12
 
 ### Added
 - **OpenTelemetry export (disabled by default)** — set `KEKKAI_OTLP_ENDPOINT` to export spans and
@@ -21,6 +21,14 @@ and versions follow [SemVer](https://semver.org/).
 - **Helm chart** — `deploy/helm/kekkai` deploys the published image with a
   single replica, a SQLite PVC, readiness and liveness probes, a read-only root
   filesystem, and keys read from an existing Secret.
+
+### Fixed
+- **Helm chart pods now start with `runAsNonRoot`** — the chart set `runAsNonRoot: true` while the
+  image declared a named `USER` (`nonroot`); the kubelet cannot verify non-root against a named
+  user and pods stayed Pending forever. The chart now sets numeric `runAsUser` / `runAsGroup`
+  (65532, the distroless nonroot user) and the image declares `USER 65532:65532`. Found by
+  installing the chart on a real cluster (kind, Kubernetes v1.34.11), where the full install →
+  PVC → probe → review → approval → audit-verify flow then passed.
 
 ### Docs
 - **Compliance mapping** — `docs/compliance.md` maps the engine's controls to
