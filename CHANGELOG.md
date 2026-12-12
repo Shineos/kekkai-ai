@@ -4,7 +4,7 @@ All notable changes to Kekkai-AI are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [SemVer](https://semver.org/).
 
-## Unreleased
+## v0.5.0 — 2026-12-12
 
 ### Added
 - **SSO (OpenID Connect) for the admin UI, with roles** — set `KEKKAI_OIDC_ISSUER` and related
