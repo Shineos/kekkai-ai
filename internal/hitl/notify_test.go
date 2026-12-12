@@ -747,7 +747,7 @@ func TestNotifierRefusesUnsafeWebhook(t *testing.T) {
 // waitAudit は、指定した種類の監査イベントが n 件以上になるまで待つ。
 func waitAudit(t *testing.T, e *notifyEnv, typ string, n int) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(notifyTestDeadline)
 	for {
 		recs, err := e.st.AuditRecords(context.Background(), 0, 1000)
 		if err != nil {
@@ -769,13 +769,19 @@ func waitAudit(t *testing.T, e *notifyEnv, typ string, n int) {
 	}
 }
 
+// notifyTestDeadline は、通知の到着や停止のような、いつか起きることを待つ期限。
+// 並行で動くほかのテストや遅いディスクの影響で一時的に遅くなっても待ち切れるよう、
+// 十分に長くする。活きた状態（いずれ起きること）を確かめる検査のため、期限を
+// 長くしても検査の意味は変わらない（#28 のフレークの対策）。
+const notifyTestDeadline = 30 * time.Second
+
 // waitPosted は、次のリクエストを受け取ってその内容を返す。
 func waitPosted(t *testing.T, e *notifyEnv) slackMessage {
 	t.Helper()
 	select {
 	case raw := <-e.ft.posted:
 		return decodeMessage(t, raw)
-	case <-time.After(5 * time.Second):
+	case <-time.After(notifyTestDeadline):
 		t.Fatal("通知が送られません")
 		return slackMessage{}
 	}
@@ -864,7 +870,7 @@ func TestNotifierRun(t *testing.T) {
 	cancel()
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(notifyTestDeadline):
 		t.Fatal("Run が止まりません")
 	}
 	// メトリクスは Run のゴルーチンが書くので、止まってから読む。
