@@ -31,3 +31,4 @@ sh sync-dist.sh      # dist/ を ../internal/admin/static に反映（go:embed �
 
 - APIキーはブラウザの sessionStorage（タブ単位）に置き、同一オリジンの `/v1/*` を `Authorization: Bearer <キー>` で呼ぶ。Cookie を使わないため CSRF は成立しない。
 - キーの種類（審査用／承認用）でできる操作が変わる。詳細は `docs/deployment.md` の「管理画面」と `docs/api.md` の「管理画面と、そのためのAPI」。
+- **SSO（OpenID Connect）**: `KEKKAI_OIDC_ISSUER` が設定されていると、「SSO でサインイン」が出る。Authorization Code Flow + PKCE で、認可コードの交換だけを本体（`POST /auth/token`）が行う。ID トークンは sessionStorage に置き、期限が切れたら自動でサインインからやり直す。ロール（閲覧・承認・管理）で画面の操作を変える。PKCE は Web Crypto を使うため、ブラウザでは https か localhost で開く。
