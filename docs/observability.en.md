@@ -18,6 +18,25 @@ What gets exported are **operational signals only** — the verdict, the rule ID
 - On shutdown, after the audit queue is drained, buffered spans and the final metric batch are flushed (best effort).
 - A failed export is reported as a `テレメトリを書き出せませんでした` warning log. Failed batches are dropped after the SDK's retry window (up to one minute) and never affect verdicts, approvals, or the audit log.
 
+### Standard OpenTelemetry environment variables
+
+`KEKKAI_OTLP_*` covers the entry point of export and the settings every deployment has to decide (endpoint, authentication, TLS). For everything else, the standard OpenTelemetry environment variables work as they are. Values are read at startup.
+
+| Environment variable | Effect | Default |
+| --- | --- | --- |
+| `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | Span sampling. For example, to keep 10%: `OTEL_TRACES_SAMPLER=parentbased_traceidratio` and `OTEL_TRACES_SAMPLER_ARG=0.1`. Does not affect metrics or audit events | everything |
+| `OTEL_EXPORTER_OTLP_TIMEOUT` | Time to wait for one span or metric export, in milliseconds. Audit event export waits a fixed 5 seconds | `10000` |
+| `OTEL_EXPORTER_OTLP_COMPRESSION` | Set to `gzip` to compress export bodies | none |
+| `OTEL_RESOURCE_ATTRIBUTES` | Attributes added to the resource of spans, metrics, and audit events (`key=value`, comma-separated, e.g. `deployment.environment=production`). `service.name` is fixed to `kekkai` | none |
+
+For the following export settings `KEKKAI_OTLP_*` takes precedence, so the standard variables cannot change them.
+
+- The endpoint (`OTEL_EXPORTER_OTLP_ENDPOINT`) and headers (`OTEL_EXPORTER_OTLP_HEADERS`).
+- Certificate settings for `https` endpoints (`OTEL_EXPORTER_OTLP_CERTIFICATE`, `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE`, etc.).
+- Proxies. The generic `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY` variables are not read; the server always connects to the collector directly (the same rule as Slack notifications).
+
+When an `https` endpoint is signed by an internal CA, add that CA to the certificate bundle trusted by the OS instead of skipping verification (`KEKKAI_OTLP_TLS_SKIP_VERIFY`). In the published image the bundle is `/etc/ssl/certs/ca-certificates.crt`; mount a file there that combines the public root certificates with your internal CA. Go's `SSL_CERT_FILE` also works, but it replaces the bundle with the given file, which affects every other `https` connection the server makes, such as Slack notifications.
+
 ## 2. Spans
 
 When enabled, every `/v1` route gets a server span. Span names are route patterns (e.g. `POST /v1/evaluate`, `GET /v1/reviews/{id}`) — per-record paths (review IDs) never appear in span names, keeping cardinality low. Attributes use the HTTP semantic convention names.

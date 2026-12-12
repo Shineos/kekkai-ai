@@ -18,6 +18,25 @@ Kekkai-AI は OpenTelemetry に対応しています。**既定は無効**です
 - 停止時は、監査ログのキューを空にしたあとで、バッファに残ったスパンと最後のメトリクスを書き出してから終了します（ベストエフォート）。
 - 書き出しに失敗したときは `テレメトリを書き出せませんでした` の warn ログに出ます。失敗した分は SDK の再試行（最長1分）のあとに捨てられ、判定・承認・監査ログには影響しません。
 
+### OpenTelemetry 標準の環境変数
+
+`KEKKAI_OTLP_*` は、書き出しの入口と、導入先ごとに必ず決める項目（基点・認証・TLS）のための設定です。それ以外の調整には、OpenTelemetry 標準の環境変数がそのまま使えます。値は起動時に読みます。
+
+| 環境変数 | 効果 | 既定 |
+| --- | --- | --- |
+| `OTEL_TRACES_SAMPLER`、`OTEL_TRACES_SAMPLER_ARG` | スパンのサンプリング。例: 1割だけ残すときは `OTEL_TRACES_SAMPLER=parentbased_traceidratio` と `OTEL_TRACES_SAMPLER_ARG=0.1`。メトリクスと監査イベントには影響しない | 全件 |
+| `OTEL_EXPORTER_OTLP_TIMEOUT` | スパンとメトリクスの1回の書き出しを待つ時間（ミリ秒）。監査イベントの書き出しは固定で5秒 | `10000` |
+| `OTEL_EXPORTER_OTLP_COMPRESSION` | `gzip` を指定すると、書き出しの本文を圧縮する | なし |
+| `OTEL_RESOURCE_ATTRIBUTES` | スパン・メトリクス・監査イベントのリソースに載せる属性（`key=value` をカンマで並べる。例: `deployment.environment=production`）。`service.name` は `kekkai` で固定 | なし |
+
+書き出しに関する次の項目は `KEKKAI_OTLP_*` が優先するため、標準の環境変数では変えられません。
+
+- 基点（`OTEL_EXPORTER_OTLP_ENDPOINT`）とヘッダー（`OTEL_EXPORTER_OTLP_HEADERS`）。
+- `https` の書き先の証明書の設定（`OTEL_EXPORTER_OTLP_CERTIFICATE`、`OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE` など）。
+- プロキシ。汎用の `HTTP_PROXY`・`HTTPS_PROXY`・`NO_PROXY` は読まず、収集器に常に直接接続します（Slack 通知と同じ規則）。
+
+`https` の書き先が内部の認証局で署名されているときは、検証を省く（`KEKKAI_OTLP_TLS_SKIP_VERIFY`）代わりに、その認証局を OS が信頼する証明書の束に加えられます。公式イメージでは `/etc/ssl/certs/ca-certificates.crt` なので、公開のルート証明書と内部の認証局を合わせたファイルをそこにマウントします。Go の `SSL_CERT_FILE` でファイルを指定することもできますが、そのファイルで証明書の束を置き換えるため、Slack 通知などほかの `https` 接続にも影響します。
+
 ## 2. スパン
 
 書き出しが有効なときは、`/v1` の各経路にサーバースパンを作ります。スパン名は経路のパターン（例: `POST /v1/evaluate`、`GET /v1/reviews/{id}`）で、承認レコードのIDのような個別のパスは名前に載りません（スパン名の基数が増えない）。属性は HTTP セマンティック規約の名前です。

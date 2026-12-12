@@ -168,6 +168,8 @@ helm install kekkai deploy/helm/kekkai --namespace kekkai \
 
 APIキーは環境変数かシークレット管理サービスから渡してください。設定ファイルやイメージには含めないでください。
 
+OpenTelemetry の書き出し（`KEKKAI_OTLP_ENDPOINT`）を有効にしたときは、サンプリングやタイムアウトの調整に OpenTelemetry 標準の環境変数（`OTEL_TRACES_SAMPLER` など）も使えます。汎用のプロキシの環境変数（`HTTP_PROXY`・`HTTPS_PROXY`）は読み込みません。詳しくは「[可観測性](observability.md)」を見てください。
+
 ## 6. ボリューム
 
 | パス | 種類 | 内容 | 備考 |

@@ -6,6 +6,7 @@ package otelx
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"time"
 
@@ -92,6 +93,7 @@ func New(opts Options) (*Telemetry, error) {
 		otlptracehttp.WithEndpointURL(traceURL),
 		tlsOption(u.Scheme, opts.InsecureSkipVerify),
 		otlptracehttp.WithHeaders(opts.Headers),
+		otlptracehttp.WithProxy(noProxy),
 	)
 	if err != nil {
 		return nil, err
@@ -102,6 +104,7 @@ func New(opts Options) (*Telemetry, error) {
 		otlpmetrichttp.WithEndpointURL(metricURL),
 		tlsMetricOption(u.Scheme, opts.InsecureSkipVerify),
 		otlpmetrichttp.WithHeaders(opts.Headers),
+		otlpmetrichttp.WithProxy(noProxy),
 	)
 	if err != nil {
 		// スパン側が作れた後にメトリクス側で失敗したら、スパン側を片付けてから失敗を返す。
@@ -151,6 +154,14 @@ func tlsOption(scheme string, skip bool) otlptracehttp.Option {
 func tlsMetricOption(scheme string, skip bool) otlpmetrichttp.Option {
 	return otlpmetrichttp.WithTLSClientConfig(tlsConfig(scheme, skip))
 }
+
+// noProxy は、書き出しの接続にプロキシを使わないことを示す（各 exporter の WithProxy に渡す）。
+// exporter の既定は http.ProxyFromEnvironment で、汎用の HTTP_PROXY / HTTPS_PROXY を読む。
+// Slack通知と同じ規約（導入者が明示的に指定したときだけプロキシを使う）に合わせ、書き出しは常に
+// 直接接続にする。書き先は導入者が KEKKAI_OTLP_ENDPOINT で指定する宛て先で、汎用のプロキシを
+// 経由すると届かなくなったり、書き出しとは関係ない中継器を経由したりするため。
+// （監査イベントの書き出しも、実行者のIDを載せたイベントを同じ経路で送る。）
+func noProxy(*http.Request) (*url.URL, error) { return nil, nil }
 
 // Tracer は、スパンを作るトレーサーを返す。無効のとき（Telemetry が nil のとき）は nil を返す。
 func (t *Telemetry) Tracer() trace.Tracer {
