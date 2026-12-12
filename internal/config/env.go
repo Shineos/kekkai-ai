@@ -14,6 +14,7 @@ import (
 
 	"github.com/Shineos/kekkai-ai/internal/engine/semantic"
 	"github.com/Shineos/kekkai-ai/internal/httpx"
+	"github.com/Shineos/kekkai-ai/internal/sso"
 )
 
 // 環境変数の名前。
@@ -70,6 +71,25 @@ const (
 	EnvAuditExport = "KEKKAI_AUDIT_EXPORT"
 	// EnvAuditExportIntervalMS は、監査イベントの書き出しを確認する間隔（ミリ秒。既定5000＝5秒）。
 	EnvAuditExportIntervalMS = "KEKKAI_AUDIT_EXPORT_INTERVAL_MS"
+
+	// EnvOIDCIssuer は、管理画面のサインインに使う OIDC の issuer。未設定のときは SSO 無効。
+	EnvOIDCIssuer = "KEKKAI_OIDC_ISSUER"
+	// EnvOIDCClientID は、OAuth クライアント ID。
+	EnvOIDCClientID = "KEKKAI_OIDC_CLIENT_ID"
+	// EnvOIDCClientSecret は、クライアントシークレット（Google など、要求する IdP で使う）。
+	EnvOIDCClientSecret = "KEKKAI_OIDC_CLIENT_SECRET"
+	// EnvOIDCClientSecretFile は、クライアントシークレットを読むファイル（Compose のシークレット向け）。
+	EnvOIDCClientSecretFile = "KEKKAI_OIDC_CLIENT_SECRET_FILE"
+	// EnvOIDCScopes は、認可リクエストの scope（カンマ区切り。既定 openid,profile,email）。
+	EnvOIDCScopes = "KEKKAI_OIDC_SCOPES"
+	// EnvOIDCRolesClaim は、ロールの値を持つクレームの名前（既定 groups。realm_access.roles のような
+	// ドット区切りのネストも指定できる）。
+	EnvOIDCRolesClaim = "KEKKAI_OIDC_ROLES_CLAIM"
+	// EnvOIDCAdminRoles / EnvOIDCApproverRoles / EnvOIDCViewerRoles は、ロールに対応するクレームの値
+	// （カンマ区切り。完全一致）。管理 > 承認 > 閲覧の順に優先する。
+	EnvOIDCAdminRoles    = "KEKKAI_OIDC_ADMIN_ROLES"
+	EnvOIDCApproverRoles = "KEKKAI_OIDC_APPROVER_ROLES"
+	EnvOIDCViewerRoles   = "KEKKAI_OIDC_VIEWER_ROLES"
 )
 
 const (
@@ -153,6 +173,21 @@ type Config struct {
 	AuditExport string
 	// AuditExportInterval は、監査イベントの書き出しを確認する間隔（書き出さないときは 0）。
 	AuditExportInterval time.Duration
+
+	// OIDCIssuer は、管理画面のサインインに使う OIDC の issuer（空なら SSO 無効）。
+	OIDCIssuer string
+	// OIDCClientID は、OAuth クライアント ID。
+	OIDCClientID string
+	// OIDCClientSecret は、クライアントシークレット。認証情報のためログには出さない。
+	OIDCClientSecret string
+	// OIDCScopes は、認可リクエストの scope。
+	OIDCScopes []string
+	// OIDCRolesClaim は、ロールの値を持つクレームの名前。
+	OIDCRolesClaim string
+	// OIDCAdminRoles / OIDCApproverRoles / OIDCViewerRoles は、ロールに対応するクレームの値。
+	OIDCAdminRoles    []string
+	OIDCApproverRoles []string
+	OIDCViewerRoles   []string
 }
 
 // SlackProxy は、Slack通知が使うプロキシを返す。設定がなければ nil（直接接続）。
@@ -328,6 +363,79 @@ func FromEnv() (*Config, []string, error) {
 		c.AuditExportInterval = time.Duration(ms) * time.Millisecond
 	default:
 		return nil, nil, fmt.Errorf("%s には otlp を指定してください", EnvAuditExport)
+	}
+	// OIDC SSO（管理画面のサインイン）。issuer が未設定なら SSO 無効で、既存の動作は変わらない。
+	if c.OIDCIssuer = get(EnvOIDCIssuer); c.OIDCIssuer != "" {
+		if err := sso.ValidateIssuer(c.OIDCIssuer); err != nil {
+			return nil, nil, fmt.Errorf("%s が不正です: %w", EnvOIDCIssuer, err)
+		}
+		if c.OIDCClientID = get(EnvOIDCClientID); c.OIDCClientID == "" {
+			return nil, nil, fmt.Errorf("%s を設定するときは %s が必要です", EnvOIDCIssuer, EnvOIDCClientID)
+		}
+		secret := get(EnvOIDCClientSecret)
+		secretFile := get(EnvOIDCClientSecretFile)
+		if secret != "" && secretFile != "" {
+			return nil, nil, fmt.Errorf("%s と %s は、どちらか一方だけを設定してください", EnvOIDCClientSecret, EnvOIDCClientSecretFile)
+		}
+		if secretFile != "" {
+			raw, rerr := os.ReadFile(secretFile)
+			if rerr != nil {
+				return nil, nil, fmt.Errorf("%s のファイルを読めません（パスはログに出しません）", EnvOIDCClientSecretFile)
+			}
+			secret = strings.TrimSpace(string(raw))
+			if secret == "" {
+				return nil, nil, fmt.Errorf("%s のファイルが空です", EnvOIDCClientSecretFile)
+			}
+		}
+		c.OIDCClientSecret = secret
+		// scope。既定は openid profile email。openid は必須（ID トークンを受け取るため）。
+		if raw := get(EnvOIDCScopes); raw != "" {
+			for _, s := range strings.Split(raw, ",") {
+				if s = strings.TrimSpace(s); s != "" {
+					c.OIDCScopes = append(c.OIDCScopes, s)
+				}
+			}
+		} else {
+			c.OIDCScopes = []string{"openid", "profile", "email"}
+		}
+		hasOpenID := false
+		for _, s := range c.OIDCScopes {
+			if s == "openid" {
+				hasOpenID = true
+			}
+		}
+		if !hasOpenID {
+			return nil, nil, fmt.Errorf("%s には openid を含めてください", EnvOIDCScopes)
+		}
+		if c.OIDCRolesClaim = get(EnvOIDCRolesClaim); c.OIDCRolesClaim == "" {
+			c.OIDCRolesClaim = "groups"
+		}
+		// ロールの値。3つとも空なら、誰もサインインできないため設定の誤りとする。
+		if c.OIDCAdminRoles, err = splitKeys(EnvOIDCAdminRoles, get(EnvOIDCAdminRoles)); err != nil {
+			return nil, nil, err
+		}
+		if c.OIDCApproverRoles, err = splitKeys(EnvOIDCApproverRoles, get(EnvOIDCApproverRoles)); err != nil {
+			return nil, nil, err
+		}
+		if c.OIDCViewerRoles, err = splitKeys(EnvOIDCViewerRoles, get(EnvOIDCViewerRoles)); err != nil {
+			return nil, nil, err
+		}
+		if len(c.OIDCAdminRoles)+len(c.OIDCApproverRoles)+len(c.OIDCViewerRoles) == 0 {
+			return nil, nil, fmt.Errorf("%s / %s / %s のうち、少なくとも1つに値を設定してください", EnvOIDCAdminRoles, EnvOIDCApproverRoles, EnvOIDCViewerRoles)
+		}
+		// 同じ値を複数のロールに割り当てると、どちらになるか分からないため誤りとする。
+		seen := map[string]string{}
+		for _, pair := range []struct {
+			name  string
+			roles []string
+		}{{EnvOIDCAdminRoles, c.OIDCAdminRoles}, {EnvOIDCApproverRoles, c.OIDCApproverRoles}, {EnvOIDCViewerRoles, c.OIDCViewerRoles}} {
+			for _, v := range pair.roles {
+				if prev, dup := seen[v]; dup {
+					return nil, nil, fmt.Errorf("%s と %s に同じ値が設定されています", prev, pair.name)
+				}
+				seen[v] = pair.name
+			}
+		}
 	}
 	return c, warnings, nil
 }

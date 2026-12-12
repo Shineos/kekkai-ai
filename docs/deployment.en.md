@@ -147,6 +147,12 @@ Variables passed to `docker compose`.
 | `KEKKAI_SLACK_APPROVER_IDS` | Optional | none | Slack user IDs allowed to press the approval button (comma-separated). If unset, any member of the channel where the notification flowed can approve (a warning is printed at startup) |
 | `KEKKAI_BIND` | Optional | `127.0.0.1` | The address on which the core's port is exposed. Set to `0.0.0.0` to accept connections from another host without going through a reverse proxy |
 | `KEKKAI_PORT` | Optional | `8080` | The port number on the host side |
+| `KEKKAI_OIDC_ISSUER` | Optional | none | Issuer URL of the OIDC IdP for admin-UI SSO. Setting it enables OIDC sign-in (alongside API keys). Off when unset. See [6d](api.en.md#6d-signing-in-with-sso-openid-connect-and-roles) |
+| `KEKKAI_OIDC_CLIENT_ID` | Optional | none | OAuth client ID (required when the issuer is set) |
+| `KEKKAI_OIDC_CLIENT_SECRET` | Optional | none | Client secret, for IdPs that require one (e.g. Google). Use either this or `KEKKAI_OIDC_CLIENT_SECRET_FILE` |
+| `KEKKAI_OIDC_SCOPES` | Optional | `openid,profile,email` | Scopes for the authorization request (`openid` is required) |
+| `KEKKAI_OIDC_ROLES_CLAIM` | Optional | `groups` | Claim holding role values (nested paths such as `realm_access.roles` work) |
+| `KEKKAI_OIDC_ADMIN_ROLES` / `KEKKAI_OIDC_APPROVER_ROLES` / `KEKKAI_OIDC_VIEWER_ROLES` | Optional | none | Claim values mapped to each role (comma-separated, exact match). Set at least one |
 
 The variables the `kekkai` container reads directly are as follows. Use them when running without Compose.
 
@@ -213,7 +219,7 @@ docker compose logs -f kekkai
 
 A lightweight web admin UI is built into the server itself. Open `http://<Kekkai-AI host>:8080/admin/` in a browser (no separate container or configuration is needed; the same URL works under Compose too).
 
-- **Sign-in.** Enter the review key (`KEKKAI_API_KEY`) or the approval key (`KEKKAI_APPROVER_KEY`). With the approval key, also enter the approver name to be recorded on approvals and rejections.
+- **Sign-in.** Enter the review key (`KEKKAI_API_KEY`) or the approval key (`KEKKAI_APPROVER_KEY`). With the approval key, also enter the approver name to be recorded on approvals and rejections. When SSO (OIDC) is configured, **"Sign in with SSO"** is also available (the account's display name is used as the approver name).
 - **What it can do.** Dashboard (review counts, decision breakdown, processing time, pending-review count, notification and audit health), the pending-review list and details (with filtering and paging), approve and reject (approval key), cancel (review key), history, the judgment list (filter ALLOW/BLOCK/pending review by decision type, showing details such as the rules that fired), and the audit log (shown newest first).
 - **Key handling.** Keys are kept only for the lifetime of the browser tab (they disappear when the tab closes). They are not stored on the server side. On a shared PC, "Sign out" before stepping away.
 - **Time display.** Times shown in the UI (audit log times, pending-review creation times and deadlines, history decision times) are converted to Japan Standard Time (JST) for display. The API responses themselves remain UTC RFC3339, and the raw text in the audit log's "content" column is also shown unchanged.

@@ -51,7 +51,100 @@ type AuditEvent = {
 // Session の role は、審査・承認の権限（承認用キー / 審査用キー。どちらもできないキーは admin）。
 // admin は、キーの発行・一覧・失効（管理API）ができるか。1つのキーが両方の権限を持つこともある
 //（KEKKAI_ADMIN_KEYS と KEKKAI_APPROVER_KEYS に同じ値を設定した場合など）。
-type Session = { key: string; role: 'approver' | 'evaluator' | 'admin'; admin: boolean; name: string };
+// mode が 'sso' のときは、OIDC でサインインしている（key は ID トークン。role は viewer/approver/admin）。
+// mode を省略した保存値は、APIキーでのサインイン（古い保存値との互換）。
+type Session = {
+  key: string;
+  role: 'approver' | 'evaluator' | 'admin' | 'viewer';
+  admin: boolean;
+  name: string;
+  mode?: 'key' | 'sso';
+  expiresAt?: string;
+};
+
+// canApprove は、承認・却下ができるセッションか。
+function canApprove(s: Session): boolean {
+  if (s.mode === 'sso') return s.role === 'approver' || s.role === 'admin';
+  return s.role === 'approver';
+}
+
+// ---- SSO（OIDC。Authorization Code Flow + PKCE）----
+// 画面は IdP へリダイレクトするだけで、IdP のエンドポイントを直接 fetch しない（CSP の connect-src 'self' を保つ）。
+// 認可コードの交換は本体（POST /auth/token）が行う。トークンは sessionStorage（タブ単位）に置く。
+const SSO_PENDING_KEY = 'kekkai-sso-pending';
+type SSOPending = { state: string; nonce: string; verifier: string };
+
+function b64url(bytes: Uint8Array): string {
+  let s = '';
+  bytes.forEach((b) => (s += String.fromCharCode(b)));
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function randomString(bytes: number): string {
+  const b = new Uint8Array(bytes);
+  crypto.getRandomValues(b);
+  return b64url(b);
+}
+function ssoRedirectURI(): string {
+  return location.origin + '/admin/';
+}
+
+// startSSOLogin は、認可リクエストを組み立てて IdP へ移動する。SSO が無効なら false を返す。
+async function startSSOLogin(): Promise<boolean> {
+  const resp = await fetch('/auth/config');
+  if (!resp.ok) throw new ApiError(resp.status, 'IdP の情報を取得できていません。しばらく待ってから再試行してください。');
+  const cfg = (await resp.json()) as {
+    enabled?: boolean; authorization_endpoint?: string; client_id?: string; scopes?: string;
+  };
+  if (!cfg.enabled || !cfg.authorization_endpoint || !cfg.client_id) return false;
+  if (!crypto.subtle) {
+    throw new ApiError(0, 'SSO は https か localhost で使えます（PKCE に Web Crypto が必要です）。');
+  }
+  const state = randomString(24);
+  const nonce = randomString(24);
+  const verifier = randomString(48);
+  const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+  sessionStorage.setItem(SSO_PENDING_KEY, JSON.stringify({ state, nonce, verifier }));
+  const u = new URL(cfg.authorization_endpoint);
+  u.searchParams.set('response_type', 'code');
+  u.searchParams.set('client_id', cfg.client_id);
+  u.searchParams.set('redirect_uri', ssoRedirectURI());
+  u.searchParams.set('scope', cfg.scopes || 'openid profile email');
+  u.searchParams.set('state', state);
+  u.searchParams.set('nonce', nonce);
+  u.searchParams.set('code_challenge', challenge);
+  u.searchParams.set('code_challenge_method', 'S256');
+  location.assign(u.toString());
+  return true;
+}
+
+// completeSSOLogin は、IdP から戻ってきた認可コードを本体で交換してセッションを作る。
+// 戻り値が null なら、SSO の戻りではない（通常の画面表示）。
+async function completeSSOLogin(): Promise<Session | null> {
+  const params = new URLSearchParams(location.search);
+  const code = params.get('code');
+  const state = params.get('state');
+  if (!code || !state) return null;
+  const pendingRaw = sessionStorage.getItem(SSO_PENDING_KEY);
+  sessionStorage.removeItem(SSO_PENDING_KEY);
+  // URL から code と state を消す（履歴に残さない）。
+  history.replaceState(null, '', location.pathname + location.hash);
+  if (!pendingRaw) throw new ApiError(400, 'サインインの状態が確認できません。もう一度サインインしてください。');
+  const pending = JSON.parse(pendingRaw) as SSOPending;
+  if (pending.state !== state) throw new ApiError(400, 'サインインの状態が一致しません。もう一度サインインしてください。');
+  const resp = await fetch('/auth/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code, code_verifier: pending.verifier, redirect_uri: ssoRedirectURI(), nonce: pending.nonce })
+  });
+  const data = (await resp.json().catch(() => null)) as
+    | { token?: string; expires_at?: string; name?: string; role?: string; error?: { message?: string } }
+    | null;
+  if (!resp.ok || !data?.token) {
+    throw new ApiError(resp.status, data?.error?.message ?? 'サインインに失敗しました。もう一度サインインしてください。');
+  }
+  const role = data.role === 'admin' || data.role === 'approver' ? data.role : 'viewer';
+  return { mode: 'sso', key: data.token, role, admin: role === 'admin', name: data.name ?? '', expiresAt: data.expires_at };
+}
 
 // ---- 時刻の表示（API は UTC の RFC3339 で返す。画面では JST に変換して見せる） ----
 const jstFormatter = new Intl.DateTimeFormat('ja-JP', {
@@ -81,7 +174,14 @@ async function api(session: Session, method: string, path: string, body?: unknow
     opt.body = JSON.stringify(body);
   }
   const resp = await fetch(path, opt);
-  if (resp.status === 401) throw new ApiError(401, 'APIキーが無効になりました。サインインし直してください。');
+  if (resp.status === 401) {
+    // SSO のトークンが期限切れ（または無効）。保存したセッションを消して、もう一度サインインから始める。
+    if (session.mode === 'sso') {
+      sessionStorage.removeItem('kekkai-admin');
+      startSSOLogin().catch(() => undefined);
+    }
+    throw new ApiError(401, 'サインインの有効期限が切れました。もう一度サインインしてください。');
+  }
   let data: unknown = null;
   try {
     data = await resp.json();
@@ -148,6 +248,15 @@ function Login({ onSignIn }: { onSignIn: (s: Session) => void }) {
   const [name, setName] = React.useState('');
   const [error, setError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  // SSO が有効かを、サインイン画面の表示時に確かめる（無効なら SSO のボタンを出さない）。
+  const [ssoEnabled, setSsoEnabled] = React.useState(false);
+
+  React.useEffect(() => {
+    fetch('/auth/config')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((c) => setSsoEnabled(Boolean(c?.enabled)))
+      .catch(() => setSsoEnabled(false));
+  }, []);
 
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault();
@@ -179,6 +288,30 @@ function Login({ onSignIn }: { onSignIn: (s: Session) => void }) {
         <p className="mb-5 text-base text-text-secondary">
           導入時に設定したAPIキーでサインインします。キーはこのタブのあいだだけ保持されます。
         </p>
+        {ssoEnabled && (
+          <div className="mb-5 border-b border-border-light pb-5">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setError('');
+                setBusy(true);
+                startSSOLogin()
+                  .then((started) => {
+                    if (!started) setSsoEnabled(false);
+                  })
+                  .catch((e) => setError(e instanceof Error ? e.message : 'SSO でサインインできませんでした。'))
+                  .finally(() => setBusy(false));
+              }}
+              className="inline-flex h-10 w-full items-center justify-center rounded-button border border-border-default bg-card px-5 text-md font-semibold text-text-primary transition-colors hover:bg-hover disabled:opacity-50"
+            >
+              SSO でサインイン
+            </button>
+            <p className="m-0 mt-2 text-sm text-text-tertiary">
+              組織のアカウント（OpenID Connect）でサインインします。承認者名はアカウントの表示名を使います。
+            </p>
+          </div>
+        )}
         <form onSubmit={submit} className="flex flex-col gap-2">
           <label htmlFor="login-key" className="text-base text-text-secondary">APIキー</label>
           <input
@@ -949,7 +1082,7 @@ function DetailModal({
                   ))}
                 </>
               )}
-              {rv.status === 'pending' && session.role === 'approver' && (
+              {rv.status === 'pending' && canApprove(session) && (
                 <textarea
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
@@ -962,13 +1095,15 @@ function DetailModal({
         </div>
         {rv && rv.status === 'pending' && (
           <div className="flex justify-end gap-2 px-5 pb-5">
-            {session.role === 'approver' ? (
+            {canApprove(session) ? (
               <>
                 <Button onClick={() => decide(true)}>承認</Button>
                 <Button variant="danger" onClick={() => decide(false)}>
                   却下
                 </Button>
               </>
+            ) : session.mode === 'sso' ? (
+              <span className="self-center text-sm text-text-tertiary">閲覧のみのロールのため、承認・却下はできません。</span>
             ) : (
               <>
                 <Button variant="danger" onClick={cancel}>
@@ -1196,13 +1331,24 @@ function sessionFromStorage(): Session | null {
   return null;
 }
 
-// roleLabel は、キーの権限の表示名。
+// roleLabel は、セッションの権限の表示名。
 function roleLabel(s: Session): string {
-  return s.role === 'approver' ? '承認用キー' : s.role === 'evaluator' ? '審査用キー' : '管理者キー';
+  if (s.mode === 'sso') {
+    return s.role === 'admin' ? '管理（SSO）' : s.role === 'approver' ? '承認（SSO）' : '閲覧（SSO）';
+  }
+  return s.role === 'approver' ? '承認用キー' : s.role === 'evaluator' ? '審査用キー' : s.role === 'viewer' ? '閲覧のみ' : '管理者キー';
+}
+
+// isKeyAdminOnly は、管理者キーだけでサインインしたセッションか（データを読めず、キー管理だけを出す）。
+// SSO の管理ロールは閲覧もできるため、通常の画面を出す。
+function isKeyAdminOnly(s: Session): boolean {
+  return s.mode !== 'sso' && s.role === 'admin';
 }
 
 export function App() {
   const [session, setSession] = React.useState<Session | null>(sessionFromStorage);
+  // IdP から戻ってきた直後（URL に認可コードがある）は、交換が終わるまで待つ。
+  const [ssoRestoring, setSsoRestoring] = React.useState(() => new URLSearchParams(location.search).has('code'));
   const [view, setView] = React.useState<string>(() => location.hash.replace('#', '') || 'dashboard');
   const [toasts, setToasts] = React.useState<{ id: number; type: ToastType; title: string; description?: string }[]>([]);
   const [refreshKey, setRefreshKey] = React.useState(0);
@@ -1222,6 +1368,24 @@ export function App() {
 
   const refresh = () => setRefreshKey((k) => k + 1);
 
+  // SSO の戻り（認可コード）を、本体でトークンに交換してセッションにする。
+  React.useEffect(() => {
+    if (!ssoRestoring) return;
+    completeSSOLogin()
+      .then((s) => {
+        if (s) {
+          sessionStorage.setItem('kekkai-admin', JSON.stringify(s));
+          setSession(s);
+          setView('dashboard');
+          toast('success', 'サインインしました', roleLabel(s));
+        }
+      })
+      .catch((e) => toast('danger', 'サインインできませんでした', e instanceof Error ? e.message : undefined))
+      .finally(() => setSsoRestoring(false));
+    // 初回だけ実行する（認可コードは1回しか使えない）。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // システム状態（フッター左）と、集計（ダッシュボードとサイドバーの承認待ちバッジ）。
   // 集計は 15 秒ごとに更新する。管理者キーだけのセッションは集計を読めないため、読みに行かない。
   React.useEffect(() => {
@@ -1236,7 +1400,7 @@ export function App() {
         setSystemOk(false);
         setSystemStatus('応答なし');
       });
-    if (session.role === 'admin') return;
+    if (isKeyAdminOnly(session)) return;
     const loadSummary = () => {
       api(session, 'GET', '/v1/summary')
         .then((d) => {
@@ -1262,13 +1426,21 @@ export function App() {
 
   // 管理者キーだけのセッションは、審査・承認のデータを読めないため、キー管理の画面だけを出す。
   React.useEffect(() => {
-    if (session?.role === 'admin' && view !== 'keys') setView('keys');
+    if (session && isKeyAdminOnly(session) && view !== 'keys') setView('keys');
   }, [session, view]);
 
   const signOut = () => {
     sessionStorage.removeItem('kekkai-admin');
     setSession(null);
   };
+
+  if (ssoRestoring) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background p-6">
+        <p className="text-md text-text-secondary">サインインしています…</p>
+      </div>
+    );
+  }
 
   if (!session) {
     return (
@@ -1283,7 +1455,7 @@ export function App() {
     );
   }
 
-  const isAdminOnly = session.role === 'admin';
+  const isAdminOnly = isKeyAdminOnly(session);
   const keysNav: NavItem = { key: 'keys', label: 'APIキー', active: view === 'keys' };
   const navItems: NavItem[] = isAdminOnly
     ? [keysNav]

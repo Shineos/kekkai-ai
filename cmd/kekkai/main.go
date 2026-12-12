@@ -43,6 +43,7 @@ import (
 	"github.com/Shineos/kekkai-ai/internal/rules/jp_pii"
 	"github.com/Shineos/kekkai-ai/internal/rules/safety"
 	"github.com/Shineos/kekkai-ai/internal/rules/tools"
+	"github.com/Shineos/kekkai-ai/internal/sso"
 	"github.com/Shineos/kekkai-ai/internal/store"
 )
 
@@ -411,6 +412,19 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 		log.Info("OpenTelemetry の書き出しを有効にしました", "endpoint", sanitizeURL(cfg.OTLPEndpoint))
 	}
 
+	// 管理画面の SSO（OIDC）。issuer が設定されたときだけ組み立てる（既定は無効で、API キーだけ）。
+	// 起動時に IdP の検出文書を取りに行くが、失敗しても起動する（SSO のログインだけが使えず、
+	// API キーによる審査・承認は影響を受けない。Manager が30秒ごとに再試行する）。
+	var ssoManager *sso.Manager
+	if cfg.OIDCIssuer != "" {
+		ssoManager = sso.NewManager(sso.Config{
+			Issuer: cfg.OIDCIssuer, ClientID: cfg.OIDCClientID, ClientSecret: cfg.OIDCClientSecret,
+			Scopes: cfg.OIDCScopes, RolesClaim: cfg.OIDCRolesClaim,
+			AdminRoles: cfg.OIDCAdminRoles, ApproverRoles: cfg.OIDCApproverRoles, ViewerRoles: cfg.OIDCViewerRoles,
+		}, sso.NewHTTPClient(10*time.Second), log)
+		log.Info("管理画面の SSO を有効にしました", "issuer", cfg.OIDCIssuer, "roles_claim", cfg.OIDCRolesClaim)
+	}
+
 	// 監査イベントの外部への書き出し（既定はしない）。otlp を選んだときは、OTLP のログとして書き出す。
 	// 監査ログの書き込みの経路からは切り離されており、書き出し先の障害は判定・承認・監査ログの
 	// 書き込みに影響しない（失敗した分は再送しない）。
@@ -522,6 +536,8 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 		// OpenTelemetry への書き出しが有効なときだけ、経路のスパンと伝播を組み込む（nil なら無効）。
 		Tracer:     tel.Tracer(),
 		Propagator: tel.Propagator(),
+		// 管理画面の SSO（OIDC）。nil なら無効（API キーだけ。既存の動作）。
+		SSO: ssoManager,
 	})
 	httpSrv := &http.Server{
 		Addr:              cfg.ListenAddr,
@@ -555,6 +571,9 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 	}
 	start(aud.Run)
 	start(srv.RunRecorder)
+	if ssoManager != nil {
+		start(ssoManager.Run)
+	}
 	start(notifier.Run)
 	if cbNotifier != nil {
 		start(cbNotifier.Run)

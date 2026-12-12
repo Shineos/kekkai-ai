@@ -66,15 +66,15 @@ type keyAuditPayload struct {
 	AdminKeyFP string `json:"admin_key_fp"` // 操作した管理者キーの指紋（SHA-256 先頭8桁）
 }
 
-// adminFingerprint は、管理者キーをもう一度確かめて、その指紋を返す（監査ログの記録用）。
-// 前段（Gate）で管理者キーの一致は確認済みだが、指紋はここでしか取れないため再確認する。通常ここには来ない。
+// adminFingerprint は、操作した実行者（管理者キーの指紋、または SSO の `oidc:<sub>`）を返す（監査ログの記録用）。
+// 前段（Gate）で管理者キーか SSO の管理ロールを確認済み。通常ここには来ない。
 func (s *Server) adminFingerprint(w http.ResponseWriter, r *http.Request) (string, bool) {
-	fp, ok := s.opts.Admin.Authenticate(r)
+	ident, ok := httpx.IdentityFrom(r.Context())
 	if !ok {
 		httpx.WriteError(w, http.StatusForbidden, httpx.CodeForbidden, "管理者用のAPIキーが必要です。")
 		return "", false
 	}
-	return fp, true
+	return ident.Fingerprint(), true
 }
 
 // invalidateKeyRings は、審査用・承認用の認証（httpx.KeyRing）が持つDB発行キーのキャッシュを

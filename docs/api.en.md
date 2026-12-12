@@ -417,6 +417,49 @@ APIs used from the UI (both require an evaluator key or approver key; **they nev
 | `GET /v1/audit?after=<seq>&limit=<1-500>` | Reads audit events (ascending by seq). Pass the previous response's `next_after` as `after` to read the continuation. Each event carries a `hash` (the hash-chain record hash, shown for tamper detection). Full verification is done with `kekkai audit verify` |
 | `GET /v1/evaluations?decision=<ALLOW\|BLOCK\|HUMAN_REVIEW>&after=<evaluation_id>&limit=<1-200>` | Evaluation list (the "Evaluations" tab of the admin UI). Returns stored review records newest first, filterable by verdict via `decision`. `items` contains the matched rules and masked summaries, `reasons` the reason strings (no raw content). Pass the previous response's `next_after` (an evaluation_id) as `after` to read the continuation; `total` is the total count under the filter |
 
+## 6d. Signing in with SSO (OpenID Connect) and roles
+
+When `KEKKAI_OIDC_ISSUER` and related variables are set, the admin UI can **sign in with OpenID Connect (OIDC)**. It coexists with API-key sign-in; with no configuration nothing changes (SSO is off by default).
+
+1. The UI reads `GET /auth/config`, generates `state`, `nonce`, and a PKCE verifier, and redirects to the IdP's authorization endpoint (Authorization Code Flow + PKCE).
+2. The IdP returns to `/admin/?code=...&state=...`; the UI sends the code to `POST /auth/token`.
+3. The server **exchanges the code** at the IdP's token endpoint, validates the ID token, and returns it. The UI then sends the ID token as `Authorization: Bearer`.
+4. The server **validates the ID token on every call** (RS256 signature, issuer, audience, expiry) and keeps no session state. It uses no cookies, so CSRF does not apply.
+
+| Endpoint | Description |
+| --- | --- |
+| `GET /auth/config` | Configuration for the sign-in page (`enabled`, `issuer`, `authorization_endpoint`, `client_id`, `scopes`, `pkce`). `{"enabled":false}` when SSO is off; `503` (`idp_unavailable`) before the IdP metadata has been fetched |
+| `POST /auth/token` | `{code, code_verifier, redirect_uri, nonce}` → `{token, expires_at, name, role}`. No authentication, but rate-limited per client address and to 4 concurrent exchanges. `403` when the account has no role, `401` for a bad code or nonce |
+| `GET /v1/me` | The current principal: `{kind:"sso", subject, name, issuer, role}` or `{kind:"key", fingerprint, label}` |
+
+Roles are assigned by exact match against values of a claim (default `groups`; nested paths such as `realm_access.roles` work). The priority is admin > approver > viewer, and **an account matching none is refused**.
+
+| Operation | Viewer | Approver | Admin |
+| --- | --- | --- | --- |
+| Dashboard / audit log / evaluations | yes | yes | yes |
+| Review list and detail | yes | yes | yes |
+| Approve / reject | no | yes | yes |
+| Issue / list / revoke API keys | no | no | yes |
+| `POST /v1/evaluate`, cancel, `/metrics` | no | no | no |
+
+- Evaluate and cancel are operations of the caller that held the review, so they remain **API-key only**.
+- An operation outside the role returns `403`; an expired token returns `401` with `error.code = token_expired` (the UI starts a new sign-in).
+- An approval made through SSO records the **token's display name** (not the request body's `approver`), the identifier `oidc:<sub>`, and the label `SSO (<IdP host>)` in the audit log and the review record.
+
+| Variable | Description |
+| --- | --- |
+| `KEKKAI_OIDC_ISSUER` | Issuer URL (https; http only for loopback). Required to enable SSO |
+| `KEKKAI_OIDC_CLIENT_ID` | OAuth client ID |
+| `KEKKAI_OIDC_CLIENT_SECRET` / `_FILE` | Client secret, for IdPs that require one (e.g. Google). Set at most one |
+| `KEKKAI_OIDC_SCOPES` | Scopes (default `openid,profile,email`; `openid` is required) |
+| `KEKKAI_OIDC_ROLES_CLAIM` | Claim holding role values (default `groups`) |
+| `KEKKAI_OIDC_ADMIN_ROLES` / `_APPROVER_ROLES` / `_VIEWER_ROLES` | Claim values mapped to each role (comma-separated, exact match). At least one is required |
+
+- Register `https://<Kekkai-AI host>/admin/` as a redirect URI at the IdP.
+- IdP metadata and JWKS are fetched after startup; the server starts and `/readyz` stays healthy even while the IdP is unreachable (only SSO sign-in returns `503`), retrying every 30 seconds.
+- The server talks to the IdP only for metadata, JWKS, and the token exchange. It does not follow redirects or read generic proxy variables.
+- The UI's PKCE uses Web Crypto, so open the admin UI over **https or localhost**.
+
 ## 7. Implementation requirements when integrating
 
 Kekkai-AI only returns verdicts, so implement the following on the caller side.
