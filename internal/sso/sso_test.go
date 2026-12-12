@@ -196,11 +196,11 @@ func TestVerifyRejects(t *testing.T) {
 	}
 	idp.alg = "RS256"
 	for name, claims := range map[string]map[string]any{
-		"issuer の不一致": {"iss": "https://other.example.com"},
+		"issuer の不一致":   {"iss": "https://other.example.com"},
 		"audience の不一致": {"aud": "another-client"},
-		"期限切れ":         {"exp": time.Now().Add(-time.Minute).Unix()},
-		"nbf が未来":      {"nbf": time.Now().Add(10 * time.Minute).Unix()},
-		"ロールなし":        {"groups": []string{"other"}},
+		"期限切れ":          {"exp": time.Now().Add(-time.Minute).Unix()},
+		"nbf が未来":       {"nbf": time.Now().Add(10 * time.Minute).Unix()},
+		"ロールなし":         {"groups": []string{"other"}},
 	} {
 		if _, err := p.Verify(ctx, idp.token(claims)); err == nil {
 			t.Errorf("%s のトークンが通りました", name)
