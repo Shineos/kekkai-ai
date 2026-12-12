@@ -224,6 +224,16 @@ v = kk.evaluate("post_llm", tool_calls=[{"id": "call_1", "name": "send_email", "
 # v.decision は "ALLOW" / "BLOCK" / "HUMAN_REVIEW" — 実行の制御はアプリ側が行う
 ```
 
+**Node.js / TypeScript からは** `npm install kekkai-ai`（依存ゼロ。Node 18 以上の `fetch` だけを使う型付きクライアント。[sdk/node](sdk/node)）:
+
+```ts
+import { Kekkai } from "kekkai-ai";
+
+const kk = new Kekkai("http://localhost:8080", { evaluatorKey: process.env.KEKKAI_API_KEY });
+const v = await kk.evaluate("post_llm", { toolCalls: [{ id: "call_1", name: "send_email", args: { ... } }] });
+// v.decision は "ALLOW" / "BLOCK" / "HUMAN_REVIEW"
+```
+
 **MCP クライアント（Claude Code / Desktop など）からは**、同梱のゲートウェイがすべての
 `tools/call` を MCP サーバーに届く前に審査し、人の承認が必要な呼び出しは承認されるまで保留します。
 [MCP のインストール手順](docs/mcp.md#使い方)と[メール送信を模擬する承認デモ](examples/mcp-mail/)を用意しています。

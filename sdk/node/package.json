@@ -1,0 +1,50 @@
+{
+  "name": "kekkai-ai",
+  "version": "0.1.0",
+  "description": "Thin client for Kekkai-AI, an on-premises AI guardrail engine",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc",
+    "prepare": "tsc",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "keywords": [
+    "ai-safety",
+    "guardrails",
+    "llm-security",
+    "on-premises",
+    "pii-detection",
+    "tool-calling",
+    "japanese",
+    "mcp"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Shineos/kekkai-ai.git",
+    "directory": "sdk/node"
+  },
+  "homepage": "https://github.com/Shineos/kekkai-ai/tree/main/sdk/node#readme",
+  "bugs": {
+    "url": "https://github.com/Shineos/kekkai-ai/issues"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "~5.6.3"
+  }
+}
