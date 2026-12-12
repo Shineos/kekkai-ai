@@ -236,6 +236,16 @@ v = kk.evaluate("post_llm", tool_calls=[{"id": "call_1", "name": "send_email", "
 # v.decision is "ALLOW" / "BLOCK" / "HUMAN_REVIEW" — your app enforces it
 ```
 
+**From Node.js / TypeScript**, use `npm install kekkai-ai` — a thin, typed, zero-dependency client (Node 18+ `fetch`; see [sdk/node](sdk/node)):
+
+```ts
+import { Kekkai } from "kekkai-ai";
+
+const kk = new Kekkai("http://localhost:8080", { evaluatorKey: process.env.KEKKAI_API_KEY });
+const v = await kk.evaluate("post_llm", { toolCalls: [{ id: "call_1", name: "send_email", args: { ... } }] });
+// v.decision is "ALLOW" / "BLOCK" / "HUMAN_REVIEW"
+```
+
 **From MCP clients** (Claude Code / Desktop), the bundled gateway reviews every
 `tools/call` before it reaches the MCP server, and holds calls flagged for
 human review until they are approved. See the [MCP installation guide](docs/mcp.en.md#usage)

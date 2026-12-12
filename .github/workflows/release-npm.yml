@@ -1,0 +1,76 @@
+# Node SDK（sdk/node）を npm へ公開するワークフロー。
+# 認証は npm のアクセストークン（リポジトリのシークレット NPM_TOKEN）。
+#
+# 事前準備（リポジトリオーナーの作業・1回だけ）:
+#   1. https://www.npmjs.com でアカウントを作成する（2FA を有効にする）。
+#   2. Access Tokens から Automation か Granular のトークンを作成する。
+#   3. GitHub リポジトリ設定の Secrets に NPM_TOKEN として登録する。
+#   4. （任意）Environment「npm」に保護ルールを追加する（Deployments の記録は environment で作られる）。
+#
+# 公開バージョンは sdk/node/package.json の version で管理する。
+# リポジトリのタグ（v0.5.0 など）とは独立なので、公開前に上げておくこと。
+
+name: Publish Node SDK
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Build, test, and publish
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # provenance（npm の署名つき証明）に使う
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: sdk/node/package-lock.json
+          registry-url: https://registry.npmjs.org
+      - name: Check whether this SDK version needs publishing
+        id: check
+        working-directory: sdk/node
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          STATUS=$(curl -sS --retry 3 --max-time 30 -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/kekkai-ai/$VERSION")
+          case "$STATUS" in
+            200)
+              # 手動実行で公開済みは、ほぼバージョンの上げ忘れなので止める。リリースに付く実行は
+              # SDK を変更していないときの通常の状態なので、警告を出して続行する。
+              if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+                echo "::error::kekkai-ai $VERSION is already on npm. Bump 'version' in sdk/node/package.json before publishing."
+                exit 1
+              fi
+              echo "::warning::kekkai-ai $VERSION is already on npm. Publishing is skipped. If sdk/node changed, bump 'version' in sdk/node/package.json; otherwise this is expected for a release without SDK changes."
+              echo "Publishing skipped: kekkai-ai $VERSION is already on npm." >> "$GITHUB_STEP_SUMMARY"
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              ;;
+            404)
+              echo "publish=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::Unexpected npm registry response (HTTP $STATUS) for kekkai-ai $VERSION."
+              exit 1
+              ;;
+          esac
+      - name: Install, build, and test
+        if: steps.check.outputs.publish == 'true'
+        working-directory: sdk/node
+        run: |
+          npm ci
+          npm test
+      - name: Publish
+        if: steps.check.outputs.publish == 'true'
+        working-directory: sdk/node
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --provenance --access public

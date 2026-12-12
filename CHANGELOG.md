@@ -4,6 +4,15 @@ All notable changes to Kekkai-AI are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [SemVer](https://semver.org/).
 
+## Unreleased
+
+### Added
+- **Node.js / TypeScript SDK** — `npm install kekkai-ai`, a thin, typed, zero-dependency client
+  (Node 18+ `fetch`) with the same surface as the Python SDK: evaluate (pre/post LLM), get/list
+  reviews, approve, reject, and cancel. `onUnreachable: "block"` returns a synthetic BLOCK verdict
+  like the Python client. Published from `release-npm.yml` with npm provenance; `sdk/node` is tested
+  in CI on Node 22.
+
 ## v0.5.0 — 2026-12-12
 
 ### Added
