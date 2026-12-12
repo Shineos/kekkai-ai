@@ -4,7 +4,7 @@ All notable changes to Kekkai-AI are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [SemVer](https://semver.org/).
 
-## Unreleased
+## v0.4.1 — 2026-12-12
 
 ### Added
 - **Audit event export (OTLP logs, opt-in)** — set `KEKKAI_AUDIT_EXPORT=otlp` (with `KEKKAI_OTLP_ENDPOINT`)
