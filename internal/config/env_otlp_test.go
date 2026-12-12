@@ -77,6 +77,10 @@ func TestFromEnvOTLPErrors(t *testing.T) {
 	if _, _, err := FromEnv(); err == nil {
 		t.Error("ホストのないURLを拒めません")
 	}
+	t.Setenv(EnvOTLPEndpoint, "http://user:secret-password@collector:4318")
+	if _, _, err := FromEnv(); err == nil || strings.Contains(err.Error(), "secret-password") {
+		t.Errorf("認証情報つきのURLを拒めません（値が漏れる）: %v", err)
+	}
 	t.Setenv(EnvOTLPEndpoint, "http://collector:4318")
 	t.Setenv(EnvOTLPHeaders, "Authorization=Bearer abc123secret")
 	t.Setenv(EnvOTLPHeaders, "noequals")

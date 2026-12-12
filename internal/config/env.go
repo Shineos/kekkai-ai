@@ -61,7 +61,7 @@ const (
 	// EnvOTLPHeaders は、書き出しのリクエストに載せるヘッダ（カンマ区切りの key=value）。
 	// 監視基盤の認証（例: Authorization=Bearer ...）に使う。値は認証情報を含みうるため、ログには出さない。
 	EnvOTLPHeaders = "KEKKAI_OTLP_HEADERS"
-	// EnvOTLPTLSSkipVerify は、https の書き先のサーバー証明書の検証を省く（自己署名のオンプレ收集器向け）。
+	// EnvOTLPTLSSkipVerify は、https の書き先のサーバー証明書の検証を省く（自己署名のオンプレ収集器向け）。
 	EnvOTLPTLSSkipVerify = "KEKKAI_OTLP_TLS_SKIP_VERIFY"
 	// EnvOTLPMetricsIntervalMS は、メトリクスの書き出しの間隔（ミリ秒。既定60000＝60秒）。
 	EnvOTLPMetricsIntervalMS = "KEKKAI_OTLP_METRICS_INTERVAL_MS"
@@ -280,6 +280,11 @@ func FromEnv() (*Config, []string, error) {
 		}
 		if c.OTLPHeaders, perr = splitHeaderPairs(EnvOTLPHeaders, get(EnvOTLPHeaders)); perr != nil {
 			return nil, nil, perr
+		}
+		// URLに認証情報を書かせない。書き出しの失敗のメッセージにはURLが現れるため、
+		// ログに認証情報を出さないようにする。認証は KEKKAI_OTLP_HEADERS で指定する。
+		if u.User != nil {
+			return nil, nil, fmt.Errorf("%s のURLに認証情報（user:password@）は書けません。%s を使ってください", EnvOTLPEndpoint, EnvOTLPHeaders)
 		}
 		switch v := strings.ToLower(get(EnvOTLPTLSSkipVerify)); v {
 		case "", "0", "false", "no":

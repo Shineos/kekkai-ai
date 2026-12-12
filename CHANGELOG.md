@@ -4,6 +4,22 @@ All notable changes to Kekkai-AI are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [SemVer](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+- **OTLP endpoint with a path prefix** — when `KEKKAI_OTLP_ENDPOINT` included a path (a reverse
+  proxy prefix), spans and metrics were both posted to that path without the signal path, which
+  OTLP receivers reject. The signal path is now always appended (`http://host/otlp` sends to
+  `/otlp/v1/traces` and `/otlp/v1/metrics`). URLs with embedded credentials (`user:password@`)
+  are rejected at startup; authenticate with `KEKKAI_OTLP_HEADERS` instead.
+- **OpenTelemetry export failures are logged as JSON** — a failed export was written to stderr
+  in Go's default text format. It is now a `テレメトリを書き出せませんでした` warning in the JSON
+  log on stdout.
+
+### Docs
+- Corrected typos in the observability docs and code comments, and removed a sentence that
+  described a spans-only configuration which does not exist.
+
 ## v0.4.0 — 2026-12-12
 
 ### Added

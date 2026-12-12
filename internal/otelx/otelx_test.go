@@ -20,11 +20,13 @@ import (
 )
 
 // capture は、OTLP の書き出し先の模擬。受け取った経路・ヘッダ・本文を記録する。
+// status に 0 以外を入れると、そのステータスコードを返す（書き出しの失敗の再現）。
 type capture struct {
 	mu     sync.Mutex
 	paths  []string
 	auths  []string
 	bodies map[string][]byte
+	status int
 }
 
 func (c *capture) handler() http.Handler {
@@ -38,8 +40,19 @@ func (c *capture) handler() http.Handler {
 			c.bodies = map[string][]byte{}
 		}
 		c.bodies[r.URL.Path] = body
+		if c.status != 0 {
+			w.WriteHeader(c.status)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 	})
+}
+
+// allPaths は、受け取った経路をすべて返す。
+func (c *capture) allPaths() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]string(nil), c.paths...)
 }
 
 func (c *capture) seen(path string) bool {
@@ -70,7 +83,7 @@ func (c *capture) bodyFor(path string) []byte {
 	return c.bodies[path]
 }
 
-// newTracedTelemetry は、模擬收集器に向いた書き出しを作る。
+// newTracedTelemetry は、模擬収集器に向いた書き出しを作る。
 func newTracedTelemetry(t *testing.T, srvURL string, opts func(*Options)) *Telemetry {
 	t.Helper()
 	o := Options{Endpoint: srvURL, Headers: map[string]string{"Authorization": "Bearer test-collector"}}
