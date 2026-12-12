@@ -17,6 +17,7 @@ import (
 	"github.com/Shineos/kekkai-ai/internal/hitl"
 	"github.com/Shineos/kekkai-ai/internal/httpx"
 	"github.com/Shineos/kekkai-ai/internal/metrics"
+	"github.com/Shineos/kekkai-ai/internal/sso"
 	"github.com/Shineos/kekkai-ai/internal/store"
 
 	"go.opentelemetry.io/otel/propagation"
@@ -73,6 +74,16 @@ type Options struct {
 	// Propagator は、呼び出し元の分散トレースの文脈（W3C Trace Context）を受け取る伝播。
 	// Tracer と一緒に設定する。nil のときは伝播を受け取らない。
 	Propagator propagation.TextMapPropagator
+	// SSO は、OIDC のサインイン（管理画面）の処理。nil なら SSO 無効（既定。API キーだけ）。
+	SSO SSOProvider
+}
+
+// SSOProvider は、OIDC のサインインに必要な処理（sso.Manager が満たす。テストでは差し替える）。
+type SSOProvider interface {
+	AuthConfig() (sso.AuthConfig, error)
+	Exchange(ctx context.Context, code, verifier, redirectURI, nonce string) (sso.Identity, string, time.Time, error)
+	Verify(ctx context.Context, raw string) (sso.Identity, error)
+	AdminEnabled() bool
 }
 
 // Server は、HTTP のハンドラー一式。
@@ -87,6 +98,7 @@ type Server struct {
 	ctx       context.Context    // サーバーの寿命。Stop でキャンセルされる
 	cancel    context.CancelFunc // ctx の取消
 	enrichSem chan struct{}      // 応答のあとの詳細解析の実行を同時1件に限る
+	authSem   chan struct{}      // POST /auth/token の同時実行を 4 件に限る
 }
 
 // New は、サーバーを作る。
@@ -95,6 +107,7 @@ func New(o Options) *Server {
 	s := &Server{
 		opts: o, log: o.Log, ready: &readiness{pingers: o.Pingers}, recorder: newRecorder(o.Store, o.Log),
 		ctx: ctx, cancel: cancel, enrichSem: make(chan struct{}, 1),
+		authSem: make(chan struct{}, authTokenConcurrency),
 	}
 	s.mux = http.NewServeMux()
 	s.mux.HandleFunc("GET /healthz", s.healthz)
@@ -105,8 +118,12 @@ func New(o Options) *Server {
 	s.mux.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/", http.StatusMovedPermanently)
 	})
+	// SSO（OIDC)の入口。サインイン前の画面が読む設定と、認可コードの交換。どちらも認証不要。
+	s.mux.HandleFunc("GET /auth/config", s.authConfig)
+	s.mux.HandleFunc("POST /auth/token", s.authToken)
 	// /v1 の経路は registerV1 で登録する（書き出しが有効なときだけ、経路ごとのスパンを載せる）。
 	s.registerV1("POST /v1/evaluate", s.evaluate)
+	s.registerV1("GET /v1/me", s.meHandler)
 	s.registerV1("GET /v1/reviews", s.listReviews)
 	s.registerV1("GET /v1/reviews/{id}", s.getReview)
 	s.registerV1("POST /v1/reviews/{id}/approve", s.decideHandler(true))
@@ -120,9 +137,16 @@ func New(o Options) *Server {
 	s.registerV1("GET /v1/summary", s.summaryHandler)
 	s.registerV1("GET /v1/audit", s.auditHandler)
 	s.registerV1("GET /v1/evaluations", s.evaluationsHandler)
+	// SSO が未設定（nil）のときは nil のまま。Gate は API キーだけを確かめる（既存の動作）。
+	// nil の具体型をインターフェースに入れると非 nil になるため、明示的に変換する。
+	var ssoVerifier httpx.SSOVerifier
+	if o.SSO != nil {
+		ssoVerifier = o.SSO
+	}
 	s.gate = &httpx.Gate{
 		Evaluator: o.Evaluator, Approver: o.Approver, Admin: o.Admin, Limiter: httpx.NewRateLimiter(o.RateLimitRPS),
 		Log: o.Log, Metrics: o.Metrics,
+		SSO: ssoVerifier,
 	}
 	return s
 }
@@ -146,6 +170,18 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/healthz" || r.URL.Path == "/readyz" || r.URL.Path == "/metrics":
 		if !allow(w, r, http.MethodGet, http.MethodHead) {
+			return
+		}
+	case r.URL.Path == "/auth/config":
+		if !allow(w, r, http.MethodGet) {
+			return
+		}
+	case r.URL.Path == "/auth/token":
+		if !allow(w, r, http.MethodPost) {
+			return
+		}
+	case r.URL.Path == "/v1/me":
+		if !allow(w, r, http.MethodGet) {
 			return
 		}
 	case r.URL.Path == "/v1/evaluate":

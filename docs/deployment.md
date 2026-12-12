@@ -144,6 +144,12 @@ helm install kekkai deploy/helm/kekkai --namespace kekkai \
 | `KEKKAI_SLACK_APPROVER_IDS` | 任意 | なし | 承認ボタンを押してよい Slack ユーザーID（カンマ区切り）。未設定のときは、通知が流れたチャンネルのメンバーなら誰でも承認できます（起動時に警告を出します） |
 | `KEKKAI_BIND` | 任意 | `127.0.0.1` | 本体のポートを公開するアドレス。リバースプロキシを経由しないで別のホストから受け付ける場合は `0.0.0.0` にします |
 | `KEKKAI_PORT` | 任意 | `8080` | ホスト側のポート番号 |
+| `KEKKAI_OIDC_ISSUER` | 任意 | なし | 管理画面の SSO（OIDC）の issuer の URL。設定すると、管理画面から OIDC でサインインできます（API キーと併存）。未設定なら SSO は無効です。[6d](api.md#6d-ssoopenid-connectでのサインインとロール) |
+| `KEKKAI_OIDC_CLIENT_ID` | 任意 | なし | OAuth クライアント ID（issuer を設定したときに必須） |
+| `KEKKAI_OIDC_CLIENT_SECRET` | 任意 | なし | クライアントシークレット。Google など要求する IdP で設定します。`KEKKAI_OIDC_CLIENT_SECRET_FILE`（ファイルから読む）とは、どちらか一方だけ |
+| `KEKKAI_OIDC_SCOPES` | 任意 | `openid,profile,email` | 認可リクエストの scope（`openid` は必須） |
+| `KEKKAI_OIDC_ROLES_CLAIM` | 任意 | `groups` | ロールの値を持つクレーム（`realm_access.roles` のようなネストも可） |
+| `KEKKAI_OIDC_ADMIN_ROLES` / `KEKKAI_OIDC_APPROVER_ROLES` / `KEKKAI_OIDC_VIEWER_ROLES` | 任意 | なし | ロールに対応するクレームの値（カンマ区切り・完全一致）。少なくとも1つに値を設定します |
 
 `kekkai` コンテナが直接読み込む変数は次のとおりです。Composeを使わずに動かす場合に使います。
 
@@ -210,7 +216,7 @@ docker compose logs -f kekkai
 
 サーバー本体に軽量なWeb管理画面が内蔵されています。ブラウザで `http://<Kekkai-AIのホスト>:8080/admin/` を開いてください（別のコンテナや設定は不要です。Compose でも同じ URL で表示できます）。
 
-- **サインイン。** 審査用キー（`KEKKAI_API_KEY`）または承認用キー（`KEKKAI_APPROVER_KEY`）を入力します。承認用キーのときは、承認・却下の記録に使う承認者名も入力します。
+- **サインイン。** 審査用キー（`KEKKAI_API_KEY`）または承認用キー（`KEKKAI_APPROVER_KEY`）を入力します。承認用キーのときは、承認・却下の記録に使う承認者名も入力します。**SSO（OIDC）を設定している場合は「SSO でサインイン」**も選べます（承認者名はアカウントの表示名を使います）。
 - **できること。** ダッシュボード（審査件数・判定の内訳・処理時間・承認待ち件数・通知と監査の健全性）、承認待ちの一覧と詳細（絞り込みとページングつき）、承認と却下（承認用キー）、取り消し（審査用キー）、履歴、判定一覧（ALLOW／BLOCK／承認待ちを判定種別で絞り込み、該当ルールなどの詳細を表示）、監査ログ（新しいものから順に表示）。
 - **キーの取り扱い。** キーはブラウザのタブのあいだだけ保持されます（タブを閉じると消えます）。サーバー側に保存されません。共有のPCでは、離席前に「サインアウト」してください。
 - **時刻の表示。** 画面に表示する時刻（監査ログの時刻、承認待ちの作成時刻と期限、履歴の確定時刻）は、日本時間（JST）に変換して表示します。API の応答自体は UTC の RFC3339 のままで、監査ログの「内容」列に載る原文もそのままです。

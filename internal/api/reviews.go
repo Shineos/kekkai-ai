@@ -4,12 +4,21 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/Shineos/kekkai-ai/internal/hitl"
 	"github.com/Shineos/kekkai-ai/internal/httpx"
 	"github.com/Shineos/kekkai-ai/internal/store"
 )
+
+// issuerHost は、IdP の issuer のホスト名（承認用キーのラベルに載せる。例: "SSO (sso.example.com)"）。
+func issuerHost(issuer string) string {
+	if u, err := url.Parse(issuer); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return issuer
+}
 
 // readJSONBody は、JSON の本文を読む。上限超過と Content-Type の誤りを、対応するエラーで応答する。
 // 読めないときは false を返す。
@@ -65,19 +74,25 @@ func (s *Server) decideHandler(approve bool) http.HandlerFunc {
 			httpx.WriteError(w, http.StatusBadRequest, httpx.CodeInvalidRequest, ferr.message)
 			return
 		}
-		approver, comment, ferr := req.validate()
+		// 実行者は前段（Gate）が確かめている。承認者名は、SSO のときはトークンから取り、
+		// API キーのときだけ本文の申告値を使う。
+		ident, ok := httpx.IdentityFrom(r.Context())
+		if !ok {
+			httpx.WriteError(w, http.StatusForbidden, httpx.CodeForbidden, "承認用のAPIキーが必要です。")
+			return
+		}
+		approver, comment, ferr := req.validate(!ident.SSO())
 		if ferr != nil {
 			httpx.WriteError(w, http.StatusBadRequest, httpx.CodeInvalidRequest, ferr.message)
 			return
 		}
-		keyFP, ok := s.opts.Approver.Authenticate(r)
-		if !ok {
-			// 前段で承認用キーを確認しているので、通常ここには来ない。
-			httpx.WriteError(w, http.StatusForbidden, httpx.CodeForbidden, "承認用のAPIキーが必要です。")
-			return
+		label := s.opts.ApproverLabels[ident.KeyFP]
+		if ident.SSO() {
+			approver = ident.Name
+			label = "SSO (" + issuerHost(ident.Issuer) + ")"
 		}
 		id := r.PathValue("id")
-		view, outcome, err := s.opts.Reviews.Decide(ctx, id, approve, hitl.Decision{Approver: approver, Comment: comment, KeyFP: keyFP, Label: s.opts.ApproverLabels[keyFP]}, time.Now())
+		view, outcome, err := s.opts.Reviews.Decide(ctx, id, approve, hitl.Decision{Approver: approver, Comment: comment, KeyFP: ident.Fingerprint(), Label: label}, time.Now())
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			httpx.WriteError(w, http.StatusNotFound, httpx.CodeNotFound, "指定した承認IDは存在しません。")
@@ -101,14 +116,14 @@ func (s *Server) decideHandler(approve bool) http.HandlerFunc {
 func (s *Server) cancelHandler(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), reviewTimeout)
 	defer cancel()
-	keyFP, ok := s.opts.Evaluator.Authenticate(r)
-	if !ok {
-		// 前段で審査用キーを確認しているので、通常ここには来ない。
+	ident, ok := httpx.IdentityFrom(r.Context())
+	if !ok || ident.SSO() {
+		// 前段で審査用キーを確認している（SSO では使えない）。通常ここには来ない。
 		httpx.WriteError(w, http.StatusForbidden, httpx.CodeForbidden, "審査用のAPIキーが必要です。")
 		return
 	}
 	id := r.PathValue("id")
-	view, outcome, err := s.opts.Reviews.Cancel(ctx, id, keyFP, time.Now())
+	view, outcome, err := s.opts.Reviews.Cancel(ctx, id, ident.Fingerprint(), time.Now())
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		httpx.WriteError(w, http.StatusNotFound, httpx.CodeNotFound, "指定した承認IDは存在しません。")

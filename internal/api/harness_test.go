@@ -301,6 +301,8 @@ type harness struct {
 	// OpenTelemetry の計装。nil のときは無効（経路にスパンを載せない。既定の動作）。
 	tracer     trace.Tracer
 	propagator propagation.TextMapPropagator
+	// sso は、OIDC のサインインの処理（nil なら SSO 無効）。
+	sso api.SSOProvider
 }
 
 // newHarness は、本物の部品（SQLite の一時ファイル、監査ログ、承認フロー）を組み立てた模擬サーバーを作る。
@@ -351,6 +353,9 @@ func newHarness(t *testing.T, policy string, withLLM bool, rateLimit float64) *h
 	h.start()
 	return h
 }
+
+// setSSO は、OIDC のサインインの処理を差し替える（restart で反映される）。
+func (h *harness) setSSO(p api.SSOProvider) { h.sso = p }
 
 // setApproverLabels は、承認用キーの指紋に対応するラベルを設定する（起動後の変更も反映される）。
 func (h *harness) setApproverLabels(m map[string]string) {
@@ -413,6 +418,8 @@ func (h *harness) start() {
 		// OpenTelemetry への書き出しが有効なときだけ、経路のスパンと伝播を組み込む（nil なら無効）。
 		Tracer:     h.tracer,
 		Propagator: h.propagator,
+		// OIDC のサインイン（nil なら SSO 無効）。
+		SSO: h.sso,
 	})
 	recorderDone := make(chan struct{})
 	go func() {

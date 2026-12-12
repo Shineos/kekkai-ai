@@ -234,12 +234,16 @@ type decideRequest struct {
 	Comment  *string `json:"comment"`
 }
 
-func (req *decideRequest) validate() (approver, comment string, ferr *fieldError) {
-	if req.Approver == nil || strings.TrimSpace(*req.Approver) == "" {
+// validate は、承認と却下の本文を確かめる。requireApprover が false のとき（SSO でサインインしているとき）は、
+// approver を省略できる（実行者はトークンから取る。本文の approver は採用しない）。
+func (req *decideRequest) validate(requireApprover bool) (approver, comment string, ferr *fieldError) {
+	if req.Approver != nil {
+		approver = strings.TrimSpace(*req.Approver)
+	}
+	if approver == "" && requireApprover {
 		return "", "", invalid("approver", "approver は必須です。")
 	}
-	approver = strings.TrimSpace(*req.Approver)
-	if !validText(approver, maxApprover, true) {
+	if approver != "" && !validText(approver, maxApprover, true) {
 		return "", "", invalid("approver", "approver は128文字以内で、制御文字を含まない文字列にしてください。")
 	}
 	if req.Comment != nil {

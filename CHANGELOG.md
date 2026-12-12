@@ -4,6 +4,19 @@ All notable changes to Kekkai-AI are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [SemVer](https://semver.org/).
 
+## Unreleased
+
+### Added
+- **SSO (OpenID Connect) for the admin UI, with roles** — set `KEKKAI_OIDC_ISSUER` and related
+  variables to sign in from the admin UI through an OIDC IdP (Google Workspace, Keycloak, ...)
+  instead of an API key. The flow is Authorization Code + PKCE: the server exchanges the code at the
+  IdP's token endpoint, validates the ID token (RS256, issuer, audience, expiry) and hands it to the
+  UI, which sends it as a Bearer token; every API call is validated again, with no server-side
+  session and no cookies. Roles come from an IdP claim (default `groups`) and map to viewer,
+  approver, and admin; an account matching none is refused, and evaluate/cancel remain API-key only.
+  Approvals made through SSO record the token's display name, `oidc:<sub>`, and the label
+  `SSO (<IdP host>)`. API-key sign-in keeps working unchanged, and SSO is off unless configured.
+
 ## v0.4.1 — 2026-12-12
 
 ### Added

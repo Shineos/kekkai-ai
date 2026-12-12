@@ -732,3 +732,94 @@ paths:
             text/plain:
               schema:
                 type: string
+  /auth/config:
+    get:
+      summary: SSO（OIDC）の設定（サインイン前の画面が使う）
+      description: |
+        管理画面のサインインに使う設定を返す。SSO が無効のときは {"enabled": false}。
+        IdP の情報をまだ取得できていなければ 503（idp_unavailable）。
+      security: []
+      responses:
+        '200':
+          description: 設定
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled: { type: boolean }
+                  issuer: { type: string }
+                  authorization_endpoint: { type: string }
+                  client_id: { type: string }
+                  scopes: { type: string }
+                  pkce: { type: string }
+        '503':
+          $ref: '#/components/responses/Error'
+  /auth/token:
+    post:
+      summary: 認可コードを ID トークンに交換する（SSO）
+      description: |
+        Authorization Code Flow + PKCE の認可コードを、IdP のトークンエンドポイントで ID トークンに
+        交換して検証し、画面に返す。認証は不要だが、要求元アドレスごとのレート制限と同時実行の上限がある。
+        ロールがなければ 403、コードや nonce が誤っていれば 401。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, code_verifier, redirect_uri, nonce]
+              properties:
+                code: { type: string }
+                code_verifier: { type: string }
+                redirect_uri: { type: string }
+                nonce: { type: string }
+      responses:
+        '200':
+          description: ID トークンと実行者
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  expires_at: { type: string, format: date-time }
+                  name: { type: string }
+                  role: { type: string, enum: [viewer, approver, admin] }
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/me:
+    get:
+      summary: サインイン中の実行者（管理画面）
+      description: |
+        SSO では {kind: "sso", subject, name, issuer, role}、API キーでは
+        {kind: "key", fingerprint, label} を返す。画面の権限の確認に使う。
+      security:
+        - bearerEvaluator: []
+        - bearerApprover: []
+      responses:
+        '200':
+          description: 実行者
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  kind: { type: string, enum: [key, sso] }
+                  fingerprint: { type: string }
+                  label: { type: string }
+                  subject: { type: string }
+                  name: { type: string }
+                  issuer: { type: string }
+                  role: { type: string }
+        '401':
+          $ref: '#/components/responses/Error'

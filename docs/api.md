@@ -26,6 +26,8 @@
 
 審査用キーと承認用キーは、環境変数で設定した静的なキーのほかに、**管理者が発行したキー**（[6c](#6c-apiキーの発行と失効管理者キー)）も同じ権限で使えます。発行キーでは管理 API を使えません（権限昇格を防ぐため）。
 
+SSO（OIDC）でサインインした場合は、ロール（閲覧・承認・管理）で権限が決まります（[6d](#6d-ssoopenid-connectでのサインインとロール)）。審査と取り消しは SSO では使えません。
+
 ### ステータスコードとエラー形式
 
 判定（`ALLOW`、`BLOCK`、`HUMAN_REVIEW` のいずれ）が得られた場合は、常に `200` で応答します。判定が得られなかった場合だけ、次のエラーを返します。
@@ -417,6 +419,57 @@ approved、rejected、expired はそれ以上変化しない
 - 発行したキーは審査・承認で環境変数の静的キーと同じ権限を持ち、監査ログには同じ規約の指紋（SHA-256 先頭8桁）が記録されます
 - キーの発行・失効は監査ログに `key.issued` / `key.revoked` として記録されます（平文は記録されません）
 - 失効は即時に反映されます（認証のキャッシュを発行・失効のタイミングで無効化するため）
+
+## 6d. SSO（OpenID Connect）でのサインインとロール
+
+`KEKKAI_OIDC_ISSUER` などを設定すると、管理画面から **OpenID Connect（OIDC）でサインイン**できます。API キーでのサインインと併存し、SSO を設定しないときの動作は変わりません（既定は無効）。
+
+### 流れ
+
+1. 画面が `GET /auth/config` で認可エンドポイントなどを読み、`state`・`nonce`・PKCE の検証子を生成して IdP の認可エンドポイントへ移動します（Authorization Code Flow + PKCE）。
+2. IdP から `/admin/?code=...&state=...` に戻ると、画面が `POST /auth/token` に認可コードを送ります。
+3. 本体が IdP のトークンエンドポイントで **ID トークンに交換**して検証し、画面に返します。以後、画面は ID トークンを `Authorization: Bearer` として API に送ります。
+4. 本体は**呼び出しのたびに** ID トークンの署名（RS256）、issuer、audience（クライアント ID）、期限を検証します（状態を持たず、Cookie も使いません）。未知の署名鍵は IdP の JWKS から取り直します。
+
+### エンドポイント
+
+| メソッド | パス | 説明 |
+| --- | --- | --- |
+| `GET /auth/config` | — | サインイン前の画面が使う設定（`enabled`、`issuer`、`authorization_endpoint`、`client_id`、`scopes`、`pkce`）。SSO が無効なら `{"enabled":false}`。IdP の情報をまだ取得できていなければ `503`（`idp_unavailable`） |
+| `POST /auth/token` | `{code, code_verifier, redirect_uri, nonce}` | 認可コードを ID トークンに交換し、`{token, expires_at, name, role}` を返します。認証不要ですが、要求元アドレスごとのレート制限と同時実行の上限（4件）があります。ロールがなければ `403`、コードや nonce が誤っていれば `401` |
+| `GET /v1/me` | — | サインイン中の実行者。SSO は `{kind:"sso", subject, name, issuer, role}`、API キーは `{kind:"key", fingerprint, label}` |
+
+### ロールと権限
+
+ロールは IdP のクレーム（既定 `groups`。`realm_access.roles` のようなネストも可）の値との**完全一致**で決めます。複数に一致したときは 管理 > 承認 > 閲覧 の順に優先し、**どれにも一致しなければサインインを拒みます**。
+
+| 操作 | 閲覧 | 承認 | 管理 |
+| --- | --- | --- | --- |
+| ダッシュボード・監査ログ・判定一覧（`/v1/summary`・`/v1/audit`・`/v1/evaluations`） | ○ | ○ | ○ |
+| 承認レコードの一覧・照会（`GET /v1/reviews`・`/v1/reviews/{id}`） | ○ | ○ | ○ |
+| 承認・却下（`/approve`・`/reject`） | × | ○ | ○ |
+| APIキーの発行・一覧・失効（`/v1/admin/keys`） | × | × | ○ |
+| 審査（`POST /v1/evaluate`）・取り消し（`/cancel`）・`/metrics` | × | × | × |
+
+- 審査と取り消しは「保留にした側（呼び出し元アプリ）」の操作のため、**引き続き API キーだけ**です。
+- 権限のない操作は `403`（必要なロールを文言で示します）。期限切れのトークンは `401` で、`error.code` が `token_expired` になります（画面は再サインインします）。
+- SSO で承認したときの承認者名は、**トークンの表示名**（`name`、なければ `email`、なければ `sub`）です。本文の `approver` は採用しません。監査ログと承認レコードには、識別子 `oidc:<sub>` と ラベル `SSO (<IdP のホスト>)` が載ります。
+
+### 設定（環境変数）
+
+| 変数 | 必須 | 説明 |
+| --- | --- | --- |
+| `KEKKAI_OIDC_ISSUER` | SSO を使うなら必須 | issuer の URL（例: `https://accounts.google.com`、`https://sso.example.com/realms/main`）。https（環回の http は開発用）。認証情報・クエリ・断片は指定できません |
+| `KEKKAI_OIDC_CLIENT_ID` | 同上 | OAuth クライアント ID |
+| `KEKKAI_OIDC_CLIENT_SECRET` / `KEKKAI_OIDC_CLIENT_SECRET_FILE` | 任意 | クライアントシークレット。Google など要求する IdP で設定します（どちらか一方だけ） |
+| `KEKKAI_OIDC_SCOPES` | 任意 | 認可リクエストの scope（カンマ区切り。既定 `openid,profile,email`。`openid` は必須） |
+| `KEKKAI_OIDC_ROLES_CLAIM` | 任意 | ロールの値を持つクレーム（既定 `groups`。`realm_access.roles` のようなドット区切りのネストも可） |
+| `KEKKAI_OIDC_ADMIN_ROLES` / `KEKKAI_OIDC_APPROVER_ROLES` / `KEKKAI_OIDC_VIEWER_ROLES` | 1つ以上必須 | ロールに対応するクレームの値（カンマ区切り・完全一致）。同じ値を複数のロールには指定できません |
+
+- IdP 側には、リダイレクト URI として `https://<Kekkai-AI のホスト>/admin/` を登録してください。
+- IdP の情報（検出文書と JWKS）は起動後に取得します。IdP が停止していても本体は起動し、`/readyz` は 200 のままです（SSO のログインだけが `503` になります）。30秒ごとに再試行します。
+- 本体から IdP への通信は、検出文書と JWKS の取得、トークンエンドポイントへの交換だけです。リダイレクトを追わず、汎用のプロキシの環境変数（`HTTP_PROXY` など）も読みません。
+- 画面の PKCE は Web Crypto を使うため、ブラウザでは **https か localhost** で開く必要があります。
 
 ## 7. 組み込み時の実装要件
 

@@ -28,7 +28,18 @@ const (
 	LLMUnavailable    = "llm.unavailable"
 	KeyIssued         = "key.issued"
 	KeyRevoked        = "key.revoked"
+	// SSOLogin は、OIDC でのサインインに成功したとき（認可コードを ID トークンに交換できたとき）。
+	SSOLogin = "sso.login"
 )
+
+// SSOLoginPayload は、sso.login の内容。ID トークンの subject と表示名、割り当てたロール。
+// トークンそのものは記録しない。
+type SSOLoginPayload struct {
+	Issuer string `json:"issuer"`
+	Sub    string `json:"sub"`
+	Name   string `json:"name"`
+	Role   string `json:"role"`
+}
 
 const (
 	// queueSize は、書き込み待ちのキューの長さ。これを超えたら、呼び出し元で同期して書く（背圧）。
