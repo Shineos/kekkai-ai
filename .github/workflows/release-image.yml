@@ -18,6 +18,9 @@ jobs:
     name: Build, push, and verify the image
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # このジョブの実行を GitHub の Deployments に記録する（リリースごとの履歴。release-pypi.yml の pypi と同じ方法）。
+    # この environment に保護ルールは設定していない（記録のためだけ）。
+    environment: ghcr
     env:
       VERSION: ${{ github.event.release.tag_name || github.sha }}
     steps:
