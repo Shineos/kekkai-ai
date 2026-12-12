@@ -243,3 +243,8 @@ func labelOf(mc *dto.Metric, name string) string {
 	}
 	return ""
 }
+
+// Registry は、本体が集計しているメトリクスのレジストリを返す。
+// OpenTelemetry への書き出し（internal/otelx）が、このレジストリの値を OTLP の
+// メトリクスとして橋渡しするときに使う。このレジストリ自体の読み書きはしない。
+func (m *Metrics) Registry() *prometheus.Registry { return m.registry }

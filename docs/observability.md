@@ -1,0 +1,104 @@
+# 可観測性（OpenTelemetry）
+
+Kekkai-AI は OpenTelemetry に対応しています。**既定は無効**です。`KEKKAI_OTLP_ENDPOINT` を設定したときだけ、スパンとメトリクスを OTLP/HTTP で書き出します（Slack 通知と同じ位置づけ。設定しなければ、プロセスは外部と通信しません）。
+
+書き出す内容は、判定の結果・適用したルールの ID・所要時間のような**運用の指標だけ**です。審査対象の原文、検出した個人情報、APIキーやヘッダのような認証情報は、スパンにもメトリクスにも載りません（監査ログと同じ原則）。
+
+## 1. 設定
+
+| 環境変数 | 必須 | 既定 | 内容 |
+| --- | --- | --- | --- |
+| `KEKKAI_OTLP_ENDPOINT` | いいえ | なし（無効） | OTLP/HTTP の基点のURL（例: `http://localhost:4318`）。スパンは `{endpoint}/v1/traces` に、メトリクスは `{endpoint}/v1/metrics` に送る。基点に経路（パス）を含めたときは、両方の信号をその経路に送る（リバースプロキシの前置きなど） |
+| `KEKKAI_OTLP_HEADERS` | いいえ | なし | 書き出しのリクエストに載せるヘッダ（`key=value` をカンマで並べる。例: `Authorization=Bearer xxx`）。監視基盤の認証に使う。値はログに出ない |
+| `KEKKAI_OTLP_TLS_SKIP_VERIFY` | いいえ | なし | `https` の書き先のサーバー証明書の検証を省く（`1` / `true` / `yes`）。自己署名のオンプレ收集器向け |
+| `KEKKAI_OTLP_METRICS_INTERVAL_MS` | いいえ | `60000` | メトリクスの書き出しの間隔（ミリ秒。1000〜3600000） |
+
+- 書き先は導入者が環境変数で指定する信頼できる設定値として扱うため、プライベートアドレスや環回（`localhost:4318` のサイドカー收集器など）にも送れます。Slack や承認結果のコールバックのような「外部入力由来の送信先」に課している公開アドレスの制約は、ここでは課していません。
+- リソースの属性は `service.name=kekkai` と `service.version`（ビルドに埋め込まれたバージョン）です。
+- 停止時は、監査ログのキューを空にしたあとで、バッファに残ったスパンと最後のメトリクスを書き出してから終了します（ベストエフォート）。
+
+## 2. スパン
+
+書き出しが有効なときは、`/v1` の各経路にサーバースパンを作ります。スパン名は経路のパターン（例: `POST /v1/evaluate`、`GET /v1/reviews/{id}`）で、承認レコードのIDのような個別のパスは名前に載りません（スパン名の基数が増えない）。属性は HTTP セマンティック規約の名前です。
+
+| 属性 | 例 | 内容 |
+| --- | --- | --- |
+| `http.request.method` | `POST` | メソッド |
+| `http.route` | `/v1/evaluate` | 経路のひな形（メソッドを含まない） |
+| `http.response.status_code` | `200` | 応答のステータスコード |
+
+`POST /v1/evaluate` には、判定を覆う内部スパン（名前 `evaluate`）が子として付きます。属性は GenAI のセマンティック規約の名前空間に沿います。
+
+| 属性 | 例 | 内容 |
+| --- | --- | --- |
+| `gen_ai.operation.name` | `evaluate` | ガードレールの判定という操作の名前 |
+| `kekkai.evaluate.phase` | `pre_llm` | 審査のフェーズ（`pre_llm` / `post_llm`） |
+| `kekkai.evaluate.decision` | `BLOCK` | 判定（`ALLOW` / `BLOCK` / `HUMAN_REVIEW`） |
+| `kekkai.evaluate.rule_ids` | `["my_number"]` | 根拠になったルールのID |
+| `kekkai.evaluate.degraded` | `false` | 意味判定のタイムアウトなどで安全側に倒れた（フォールバック）かどうか |
+| `kekkai.evaluate.review_id` | `rvw_...` | 承認レコードのID（承認待ちのときだけ） |
+
+呼び出し元が `traceparent` ヘッダ（W3C Trace Context）を送ると、経路のスパンはそのトレースに連結されます（Baggage は受け取りません）。呼び出し元が送らないときは、ここがトレースの起点になります。`/v1` 以外（`/healthz` や `/metrics` の死活監視・収集の経路）はスパンを作りません。認証の失敗（401・403・429）は経路のスパンの前段で起こるため、スパンには現れません（`kekkai_http_requests_total` のメトリクスで見えます）。
+
+## 3. メトリクス
+
+本体が集計している Prometheus のメトリクス（`kekkai_*`）を、そのまま OTLP のメトリクスとして橋渡しします。同じ値が `/metrics`（Prometheus 形式）と OTLP の両方に載るため、監視基盤はどちらの取り込み方でも同じ粒度の指標を見られます。
+
+主な指標（全部の一覧は `internal/metrics/metrics.go` と `docs/benchmarks.md` を参照）:
+
+| 指標 | 内容 |
+| --- | --- |
+| `kekkai_evaluate_requests_total`（decision / phase） | 判定別の件数 |
+| `kekkai_evaluate_duration_seconds`（phase） | 判定の所要時間（ヒストグラム） |
+| `kekkai_llm_requests_total`（role / result） | 意味判定アドオンの呼び出し（`result=timeout` / `fallback` がフォールバックの件数） |
+| `kekkai_reviews_total` / `kekkai_reviews_pending` | 承認レコードの状態別の件数と承認待ちの件数 |
+| `kekkai_audit_write_failures_total` | 監査ログの書き込み失敗 |
+| `kekkai_notify_total`（result） | Slack 通知の送信結果 |
+| `kekkai_http_requests_total`（route / status） | 経路別の応答（認証の失敗を含む） |
+
+## 4. 見え方の例（Grafana / Datadog）
+
+OTLP 対応の監視基盤でそのまま見られます。
+
+- **Grafana**: Grafana Alloy / OpenTelemetry Collector をサイドカーかホストに置き、`KEKKAI_OTLP_ENDPOINT` をその收集器に向ける。Tempo（トレース）・Loki／Prometheus（メトリクス）に転送する。
+- **Datadog**: Datadog Agent の OTLP 取り込み（既定 `http://localhost:4318`）に向ける。`DD_API_KEY` は Agent 側に置く（Kekkai-AI には渡さない。渡すときは `KEKKAI_OTLP_HEADERS` を使う）。
+
+OpenTelemetry Collector の最小の設定例（メトリクスを Grafana Cloud へ）:
+
+```yaml
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+exporters:
+  otlphttp/grafana:
+    endpoint: https://otlp-gw-prod-xx.grafana.net/otlp
+    headers:
+      Authorization: Basic <base64 of instance id:token>
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      exporters: [otlphttp/grafana]
+    traces:
+      receivers: [otlp]
+      exporters: [otlphttp/grafana]
+```
+
+Kekkai-AI 側の設定は、この收集器に向けるだけです:
+
+```bash
+KEKKAI_OTLP_ENDPOINT=http://otelcol:4318
+KEKKAI_OTLP_HEADERS="Authorization=Bearer <collector の認証>"
+```
+
+## 5. 無効時の動作
+
+`KEKKAI_OTLP_ENDPOINT` を設定しない限り、OpenTelemetry の SDK は組み込まれません。トレーサーが nil のため、経路にスパンの作成や文脈の受け取りの処理が現れず、決定論経路のレイテンシはこの機能の追加前と変わりません（測定値は [ベンチマーク](benchmarks.md) を参照）。OTLP 書き出しの実装は、スパンだけを書き出す構成（`KEKKAI_OTLP_HEADERS` の認証が不要な環境など）にも対応しています。
+
+## 6. 検証（テスト）
+
+- 既定無効: エンドポイント未設定のときは、書き出しの組み立て自体が行われない（`internal/otelx`）。
+- 書き出し: 模擬收集器に対して、スパンとメトリクスが OTLP/HTTP（protobuf）で届くこと、認証のヘッダが載ることをテストで確認（`internal/otelx`）。
+- スパンの内容: 経路のスパンの名前（パターン）と属性、審査のスパンの判定・ルールID・承認レコードのID、**原文が載らないこと**、`traceparent` の連結をテストで確認（`internal/api`）。

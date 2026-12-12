@@ -18,6 +18,9 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/Shineos/kekkai-ai/internal/api"
 	"github.com/Shineos/kekkai-ai/internal/audit"
 	"github.com/Shineos/kekkai-ai/internal/callback"
@@ -295,6 +298,9 @@ type harness struct {
 	// adminKeys は、管理者キー（管理APIのテスト用）。nil にして restart すると、
 	// KEKKAI_ADMIN_KEYS 未設定の環境（管理APIが 403 admin_disabled を返す）を再現できる。
 	adminKeys []string
+	// OpenTelemetry の計装。nil のときは無効（経路にスパンを載せない。既定の動作）。
+	tracer     trace.Tracer
+	propagator propagation.TextMapPropagator
 }
 
 // newHarness は、本物の部品（SQLite の一時ファイル、監査ログ、承認フロー）を組み立てた模擬サーバーを作る。
@@ -404,6 +410,9 @@ func (h *harness) start() {
 		SlackSigningKey:  h.slackKey,
 		SlackApproverIDs: h.slackIDs,
 		SlackReplyClient: h.replyClient(),
+		// OpenTelemetry への書き出しが有効なときだけ、経路のスパンと伝播を組み込む（nil なら無効）。
+		Tracer:     h.tracer,
+		Propagator: h.propagator,
 	})
 	recorderDone := make(chan struct{})
 	go func() {
@@ -445,6 +454,12 @@ func (h *harness) restart() {
 	h.t.Helper()
 	h.stop()
 	h.start()
+}
+
+// setTracer は、書き出し先のないトレーサー（SpanRecorder に記録するだけのもの）を設定する。
+// restart で反映される。OpenTelemetry の計装の試験に使う。
+func (h *harness) setTracer(t trace.Tracer, p propagation.TextMapPropagator) {
+	h.tracer, h.propagator = t, p
 }
 
 // replyClient は、押下の結果の書き戻しに使うクライアント。模擬サーバーがあればそのクライアント

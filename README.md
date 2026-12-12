@@ -504,6 +504,10 @@ The default judgment model is the safety-specialized Qwen3Guard-Gen-4B. In our b
 
 Measurement guidance is in the "判定モデルの選び方" section of [Deployment](docs/deployment.en.md) and in [Benchmarks](docs/benchmarks.en.md). On 182 handwritten business sentences with the default model (including the second judgment pass): 159 correct, 2 misses, 12 false positives, 9 pending (p50 487 ms per inference on an Apple M1 GPU). If the reviewed text contains instructions trying to manipulate the verdict (e.g. "answer 0"), a "does not apply" answer is still escalated to HUMAN_REVIEW.
 
+### Observability (OpenTelemetry)
+
+Kekkai-AI exports spans and metrics to OpenTelemetry when you set `KEKKAI_OTLP_ENDPOINT` — **disabled by default** (with no configuration the process talks to nothing, same positioning as Slack notifications). Verdict counts, latency histograms, semantic-judgment fallback counts, pending reviews, and audit write failures go to any OTLP-capable backend (Grafana, Datadog, and so on), and `/v1` routes get spans that carry the verdict and rule IDs. The reviewed text, detected personal data, and credentials never appear in telemetry. Setup and attribute reference: [Observability](docs/observability.en.md).
+
 ---
 
 ## Documentation
@@ -518,6 +522,7 @@ Measurement guidance is in the "判定モデルの選び方" section of [Deploym
 | [Deployment](docs/deployment.en.md) | Startup (image or Compose), offline installation, environment variables, performance |
 | [MCP gateway](docs/mcp.en.md) | Reviewing `tools/call` from MCP clients, setup for local and remote servers |
 | [Security (Japanese)](docs/security.md) | Scope, authentication, data handling, vulnerability reporting |
+| [Observability (Japanese)](docs/observability.md) | OpenTelemetry export (disabled by default): spans, metrics, setup for Grafana/Datadog |
 | [Compliance mapping (Japanese)](docs/compliance.md) | Product capabilities mapped to Japanese AI guidelines and privacy law (not legal advice) |
 
 Project news and plans: [CHANGELOG](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Releases](https://github.com/Shineos/kekkai-ai/releases)

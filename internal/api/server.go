@@ -18,6 +18,9 @@ import (
 	"github.com/Shineos/kekkai-ai/internal/httpx"
 	"github.com/Shineos/kekkai-ai/internal/metrics"
 	"github.com/Shineos/kekkai-ai/internal/store"
+
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // reviewTimeout は、承認レコードの照会・承認・却下のハンドラーの期限。
@@ -63,6 +66,13 @@ type Options struct {
 	// SlackReplyClient は、押下の結果を response_url に書き戻すときに使う HTTPクライアント。
 	// 通常 httpx.NewOutboundClient(timeout, slackProxy)。nil なら新しく作る（テストでは差し替える）。
 	SlackReplyClient *http.Client
+	// Tracer は、OpenTelemetry への書き出しが有効なときのトレーサー。/v1 の経路ごとのスパンと、
+	// 審査のスパン（判定・適用ルールID・承認レコードのID。原文は載せない）を作る。
+	// nil のときは書き出しが無効で、スパンの作成も伝播の処理も経路に現れない（既定）。
+	Tracer trace.Tracer
+	// Propagator は、呼び出し元の分散トレースの文脈（W3C Trace Context）を受け取る伝播。
+	// Tracer と一緒に設定する。nil のときは伝播を受け取らない。
+	Propagator propagation.TextMapPropagator
 }
 
 // Server は、HTTP のハンドラー一式。
@@ -95,20 +105,21 @@ func New(o Options) *Server {
 	s.mux.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/", http.StatusMovedPermanently)
 	})
-	s.mux.HandleFunc("POST /v1/evaluate", s.evaluate)
-	s.mux.HandleFunc("GET /v1/reviews", s.listReviews)
-	s.mux.HandleFunc("GET /v1/reviews/{id}", s.getReview)
-	s.mux.HandleFunc("POST /v1/reviews/{id}/approve", s.decideHandler(true))
-	s.mux.HandleFunc("POST /v1/reviews/{id}/reject", s.decideHandler(false))
-	s.mux.HandleFunc("POST /v1/reviews/{id}/cancel", s.cancelHandler)
+	// /v1 の経路は registerV1 で登録する（書き出しが有効なときだけ、経路ごとのスパンを載せる）。
+	s.registerV1("POST /v1/evaluate", s.evaluate)
+	s.registerV1("GET /v1/reviews", s.listReviews)
+	s.registerV1("GET /v1/reviews/{id}", s.getReview)
+	s.registerV1("POST /v1/reviews/{id}/approve", s.decideHandler(true))
+	s.registerV1("POST /v1/reviews/{id}/reject", s.decideHandler(false))
+	s.registerV1("POST /v1/reviews/{id}/cancel", s.cancelHandler)
 	// キーの発行・一覧・失効。管理者キーだけが使える（未設定の環境では前段が 403 を返す）。
-	s.mux.HandleFunc("POST /v1/admin/keys", s.createKeyHandler)
-	s.mux.HandleFunc("GET /v1/admin/keys", s.listKeysHandler)
-	s.mux.HandleFunc("POST /v1/admin/keys/{key_id}/revoke", s.revokeKeyHandler)
-	s.mux.HandleFunc("POST /v1/slack/interactions", s.slackInteractions)
-	s.mux.HandleFunc("GET /v1/summary", s.summaryHandler)
-	s.mux.HandleFunc("GET /v1/audit", s.auditHandler)
-	s.mux.HandleFunc("GET /v1/evaluations", s.evaluationsHandler)
+	s.registerV1("POST /v1/admin/keys", s.createKeyHandler)
+	s.registerV1("GET /v1/admin/keys", s.listKeysHandler)
+	s.registerV1("POST /v1/admin/keys/{key_id}/revoke", s.revokeKeyHandler)
+	s.registerV1("POST /v1/slack/interactions", s.slackInteractions)
+	s.registerV1("GET /v1/summary", s.summaryHandler)
+	s.registerV1("GET /v1/audit", s.auditHandler)
+	s.registerV1("GET /v1/evaluations", s.evaluationsHandler)
 	s.gate = &httpx.Gate{
 		Evaluator: o.Evaluator, Approver: o.Approver, Admin: o.Admin, Limiter: httpx.NewRateLimiter(o.RateLimitRPS),
 		Log: o.Log, Metrics: o.Metrics,

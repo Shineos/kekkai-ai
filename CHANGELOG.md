@@ -7,6 +7,17 @@ and versions follow [SemVer](https://semver.org/).
 ## Unreleased
 
 ### Added
+- **OpenTelemetry export (disabled by default)** — set `KEKKAI_OTLP_ENDPOINT` to export spans and
+  metrics over OTLP/HTTP to any OTLP-capable backend (Grafana, Datadog, ...). `/v1` routes get
+  server spans named after the route pattern; `POST /v1/evaluate` gets a child span with the verdict,
+  matched rule IDs, and the review record ID following the GenAI semantic conventions namespace
+  (`gen_ai.operation.name=evaluate`). The Prometheus metrics the server already aggregates
+  (`kekkai_*`) are bridged into OTLP as-is, so `/metrics` and OTLP carry the same values. The raw
+  reviewed text, detected personal data, and credentials never appear in telemetry. With no
+  endpoint configured no SDK is assembled and nothing changes on the request path. Optional
+  `KEKKAI_OTLP_HEADERS` (export authentication), `KEKKAI_OTLP_TLS_SKIP_VERIFY` (self-signed
+  on-prem collectors), and `KEKKAI_OTLP_METRICS_INTERVAL_MS` (default 60s) are documented in the
+  new [Observability guide](docs/observability.en.md).
 - **Helm chart** — `deploy/helm/kekkai` deploys the published image with a
   single replica, a SQLite PVC, readiness and liveness probes, a read-only root
   filesystem, and keys read from an existing Secret.

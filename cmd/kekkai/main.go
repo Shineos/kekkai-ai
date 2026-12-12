@@ -19,6 +19,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"runtime/debug"
@@ -38,6 +39,7 @@ import (
 	"github.com/Shineos/kekkai-ai/internal/hitl"
 	"github.com/Shineos/kekkai-ai/internal/httpx"
 	"github.com/Shineos/kekkai-ai/internal/metrics"
+	"github.com/Shineos/kekkai-ai/internal/otelx"
 	"github.com/Shineos/kekkai-ai/internal/rules/jp_pii"
 	"github.com/Shineos/kekkai-ai/internal/rules/safety"
 	"github.com/Shineos/kekkai-ai/internal/rules/tools"
@@ -391,6 +393,21 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 	m := metrics.New()
 	aud := audit.New(st, log, m.AuditWriteFailure)
 
+	// OpenTelemetry への書き出し（既定無効）。エンドポイントが設定されたときだけ組み立てる。
+	// Prometheus のレジストリを橋渡しするため、本体が集計しているメトリクス（kekkai_*）が
+	// OTLP のメトリクスとしても載る。無効のときはトレーサーが nil で、API層は何も組み込まない。
+	tel, err := otelx.New(otelx.Options{
+		Endpoint: cfg.OTLPEndpoint, Headers: cfg.OTLPHeaders,
+		InsecureSkipVerify: cfg.OTLPTLSSkipVerify, MetricsInterval: cfg.OTLPMetricsInterval,
+		ServiceVersion: buildVersion(), Registry: m.Registry(),
+	})
+	if err != nil {
+		return fmt.Errorf("%s が不正です: %w", config.EnvOTLPEndpoint, err)
+	}
+	if tel != nil {
+		log.Info("OpenTelemetry の書き出しを有効にしました", "endpoint", sanitizeURL(cfg.OTLPEndpoint))
+	}
+
 	// 承認結果のコールバック（署名つき Webhook）。URL がなければ使わない。
 	// URL の検証: https のみ、ホストあり。接続時には公開アドレス以外（環回・プライベートなど）を拒む。
 	// 鍵（KEKKAI_CALLBACK_TOKEN）を設定しないと署名なしになるため、警告を出す。
@@ -476,6 +493,9 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 		SlackSigningKey:  cfg.SlackSigningKey,
 		SlackApproverIDs: cfg.SlackApproverIDs,
 		SlackReplyClient: httpx.NewOutboundClient(slackReplyTimeout, proxy),
+		// OpenTelemetry への書き出しが有効なときだけ、経路のスパンと伝播を組み込む（nil なら無効）。
+		Tracer:     tel.Tracer(),
+		Propagator: tel.Propagator(),
 	})
 	httpSrv := &http.Server{
 		Addr:              cfg.ListenAddr,
@@ -524,7 +544,7 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 	log.Info("kekkai を起動しました",
 		"addr", cfg.ListenAddr, "policy_version", pol.Version(), "semantic_addon", len(pingers) > 0,
 		"slack_notify", pol.Notify.Provider == "slack", "slack_proxy", httpx.ProxyAddress(proxy), "slack_buttons", buttons,
-		"approver_keys", len(cfg.ApproverKeys) > 0, "admin_keys", len(cfg.AdminKeys) > 0, "pid", os.Getpid())
+		"approver_keys", len(cfg.ApproverKeys) > 0, "admin_keys", len(cfg.AdminKeys) > 0, "otel", tel != nil, "pid", os.Getpid())
 
 	var serveErr error
 	select {
@@ -553,8 +573,22 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 	if err := aud.Close(drainCtx); err != nil {
 		log.Warn("監査ログのキューを空にできませんでした", "error", err.Error())
 	}
+	// テレメトリの残り（バッファのスパンと、最後のメトリクスの集計）を書き出してから終了する。
+	// 失敗しても起動中の動作には影響しない（書き出しはベストエフォート）。
+	if err := tel.Shutdown(shutdownCtx); err != nil {
+		log.Warn("テレメトリの残りを書き出せませんでした", "error", err.Error())
+	}
 	log.Info("kekkai を停止しました")
 	return serveErr
+}
+
+// sanitizeURL は、URLをログに出せる形（スキームとホストだけ）にする。認証情報を含む可能性があるため。
+func sanitizeURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 // auditVerify は、監査ログのハッシュチェーンを検証する。壊れていれば 0 以外を返す。
