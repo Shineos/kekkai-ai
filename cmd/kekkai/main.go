@@ -411,6 +411,29 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 		log.Info("OpenTelemetry の書き出しを有効にしました", "endpoint", sanitizeURL(cfg.OTLPEndpoint))
 	}
 
+	// 監査イベントの外部への書き出し（既定はしない）。otlp を選んだときは、OTLP のログとして書き出す。
+	// 監査ログの書き込みの経路からは切り離されており、書き出し先の障害は判定・承認・監査ログの
+	// 書き込みに影響しない（失敗した分は再送しない）。
+	var auditExport *audit.Exporter
+	var auditSink audit.Sink
+	if cfg.AuditExport == "otlp" {
+		logExp, err := otelx.NewLogExporter(otelx.Options{
+			Endpoint: cfg.OTLPEndpoint, Headers: cfg.OTLPHeaders, InsecureSkipVerify: cfg.OTLPTLSSkipVerify,
+			ServiceVersion: buildVersion(),
+		})
+		if err != nil {
+			return fmt.Errorf("%s が不正です: %w", config.EnvOTLPEndpoint, err)
+		}
+		if logExp == nil {
+			// 設定の読み込みで KEKKAI_OTLP_ENDPOINT のあり方は確認済みのため、通常は起こらない。
+			return fmt.Errorf("%s に otlp を指定するときは %s が必要です", config.EnvAuditExport, config.EnvOTLPEndpoint)
+		}
+		auditSink = audit.NewOTLPSink(logExp)
+		auditExport = audit.NewExporter(st, auditSink, log, m.AuditExportInc, cfg.AuditExportInterval)
+		log.Info("監査イベントの書き出しを有効にしました", "method", "otlp",
+			"endpoint", sanitizeURL(cfg.OTLPEndpoint), "interval", cfg.AuditExportInterval.String())
+	}
+
 	// 承認結果のコールバック（署名つき Webhook）。URL がなければ使わない。
 	// URL の検証: https のみ、ホストあり。接続時には公開アドレス以外（環回・プライベートなど）を拒む。
 	// 鍵（KEKKAI_CALLBACK_TOKEN）を設定しないと署名なしになるため、警告を出す。
@@ -537,6 +560,9 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 		start(cbNotifier.Run)
 	}
 	start(sweeper.Run)
+	if auditExport != nil {
+		start(auditExport.Run)
+	}
 	start(func(ctx context.Context) { warmAddons(ctx, pingers, warmers, log) })
 
 	errCh := make(chan error, 1)
@@ -547,7 +573,7 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 	log.Info("kekkai を起動しました",
 		"addr", cfg.ListenAddr, "policy_version", pol.Version(), "semantic_addon", len(pingers) > 0,
 		"slack_notify", pol.Notify.Provider == "slack", "slack_proxy", httpx.ProxyAddress(proxy), "slack_buttons", buttons,
-		"approver_keys", len(cfg.ApproverKeys) > 0, "admin_keys", len(cfg.AdminKeys) > 0, "otel", tel != nil, "pid", os.Getpid())
+		"approver_keys", len(cfg.ApproverKeys) > 0, "admin_keys", len(cfg.AdminKeys) > 0, "otel", tel != nil, "audit_export", cfg.AuditExport, "pid", os.Getpid())
 
 	var serveErr error
 	select {
@@ -575,6 +601,14 @@ func serve(getenv func(string) string, log *slog.Logger) error {
 	defer drainCancel()
 	if err := aud.Close(drainCtx); err != nil {
 		log.Warn("監査ログのキューを空にできませんでした", "error", err.Error())
+	}
+	// 監査イベントの書き出しの残りを書いてから、書き出し先を片付ける。
+	// 書き出せなかった分は再送しない（監査ログ本体は残っている）。
+	if auditExport != nil {
+		auditExport.Drain(drainCtx)
+		if err := auditSink.Shutdown(drainCtx); err != nil {
+			log.Warn("監査イベントの書き出し先を片付けられませんでした", "error", err.Error())
+		}
 	}
 	// テレメトリの残り（バッファのスパンと、最後のメトリクスの集計）を書き出してから終了する。
 	// 失敗しても起動中の動作には影響しない（書き出しはベストエフォート）。

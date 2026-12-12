@@ -27,6 +27,7 @@ type Metrics struct {
 	reviewsPending     prometheus.Gauge
 	notify             *prometheus.CounterVec
 	auditWriteFailures prometheus.Counter
+	auditExport        *prometheus.CounterVec
 	httpRequests       *prometheus.CounterVec
 }
 
@@ -68,12 +69,16 @@ func New() *Metrics {
 	m.auditWriteFailures = prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "kekkai_audit_write_failures_total",
 	})
+	// 監査イベントの外部への書き出しの結果（exported＝書き出せた件数、dropped＝書き出せず捨てた件数）。
+	m.auditExport = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "kekkai_audit_export_events_total",
+	}, []string{"result"})
 	m.httpRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "kekkai_http_requests_total",
 	}, []string{"route", "status"})
 	reg.MustRegister(
 		m.evaluateRequests, m.evaluateDuration, m.evaluateStage, m.llmRequests, m.llmDuration,
-		m.findings, m.reviews, m.reviewsPending, m.notify, m.auditWriteFailures, m.httpRequests,
+		m.findings, m.reviews, m.reviewsPending, m.notify, m.auditWriteFailures, m.auditExport, m.httpRequests,
 	)
 	return m
 }
@@ -119,6 +124,12 @@ func (m *Metrics) NotifyInc(result string) { m.notify.WithLabelValues(result).In
 
 // AuditWriteFailure は、監査ログの書き込みに失敗した回数を記録する。
 func (m *Metrics) AuditWriteFailure() { m.auditWriteFailures.Inc() }
+
+// AuditExportInc は、監査イベントの外部への書き出しの結果を記録する。
+// result は exported（書き出せた）か dropped（書き出せず捨てた）で、n はその件数。
+func (m *Metrics) AuditExportInc(result string, n int) {
+	m.auditExport.WithLabelValues(result).Add(float64(n))
+}
 
 // HTTPInc は、HTTPリクエスト1件を記録する。route はハンドラーのパターン。
 func (m *Metrics) HTTPInc(route string, status int) {

@@ -16,6 +16,7 @@ func otlpBaseKeys(t *testing.T) {
 		EnvListenAddr, EnvPolicyPath, EnvDBPath, EnvRateLimitRPS, EnvRetentionDays, EnvLLMTimeoutMS,
 		EnvLLMSlots, EnvGuardLLMSlots, EnvLLMURL, EnvGuardLLMURL, EnvLLMKey,
 		EnvSlackWebhookURL, EnvOTLPEndpoint, EnvOTLPHeaders, EnvOTLPTLSSkipVerify, EnvOTLPMetricsIntervalMS,
+		EnvAuditExport, EnvAuditExportIntervalMS,
 	} {
 		t.Setenv(k, "")
 	}
@@ -108,5 +109,40 @@ func TestFromEnvOTLPErrors(t *testing.T) {
 	t.Setenv(EnvOTLPTLSSkipVerify, "maybe")
 	if _, _, err := FromEnv(); err == nil {
 		t.Error("TLSの検証を省く設定に文字列を読めます")
+	}
+}
+
+// TestFromEnvAuditExport は、監査イベントの外部への書き出しの設定の読み込みを確かめる。
+func TestFromEnvAuditExport(t *testing.T) {
+	otlpBaseKeys(t)
+	t.Setenv(EnvOTLPEndpoint, "http://localhost:4318")
+	// 既定は書き出さない。
+	c, _, err := FromEnv()
+	if err != nil || c.AuditExport != "" || c.AuditExportInterval != 0 {
+		t.Fatalf("既定で書き出しが有効です: %q %v %v", c.AuditExport, c.AuditExportInterval, err)
+	}
+	t.Setenv(EnvAuditExport, "otlp")
+	c, _, err = FromEnv()
+	if err != nil || c.AuditExport != "otlp" || c.AuditExportInterval != 5*time.Second {
+		t.Errorf("設定が読めません: %q %v %v", c.AuditExport, c.AuditExportInterval, err)
+	}
+	t.Setenv(EnvAuditExportIntervalMS, "2000")
+	if c, _, err = FromEnv(); err != nil || c.AuditExportInterval != 2*time.Second {
+		t.Errorf("間隔が読めません: %v %v", c.AuditExportInterval, err)
+	}
+	// OTLP の基点がないときは、otlp を選べない。
+	t.Setenv(EnvOTLPEndpoint, "")
+	if _, _, err = FromEnv(); err == nil {
+		t.Error("OTLP の基点がないのに otlp を選べます")
+	}
+	t.Setenv(EnvOTLPEndpoint, "http://localhost:4318")
+	t.Setenv(EnvAuditExport, "webhook")
+	if _, _, err = FromEnv(); err == nil {
+		t.Error("知らない書き出し方法を選べます")
+	}
+	t.Setenv(EnvAuditExport, "otlp")
+	t.Setenv(EnvAuditExportIntervalMS, "500")
+	if _, _, err = FromEnv(); err == nil {
+		t.Error("短すぎる間隔を指定できます")
 	}
 }

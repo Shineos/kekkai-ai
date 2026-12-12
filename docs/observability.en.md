@@ -1,6 +1,6 @@
 # Observability (OpenTelemetry)
 
-Kekkai-AI supports OpenTelemetry. **It is disabled by default.** Only when `KEKKAI_OTLP_ENDPOINT` is set does the server export spans and metrics over OTLP/HTTP (same positioning as Slack notifications: with no configuration, the process talks to nothing).
+Kekkai-AI supports OpenTelemetry. **It is disabled by default.** Only when `KEKKAI_OTLP_ENDPOINT` is set does the server export spans and metrics over OTLP/HTTP (same positioning as Slack notifications: with no configuration, the process talks to nothing). Audit event export is a separate, explicit opt-in (section 4).
 
 What gets exported are **operational signals only** — the verdict, the rule IDs behind it, and timings. The raw reviewed text, any detected personal data, and credentials (API keys, headers) never appear in spans or metrics, following the same principle as the audit log.
 
@@ -56,8 +56,32 @@ Key series (full list in `internal/metrics/metrics.go` and [benchmarks](benchmar
 | `kekkai_audit_write_failures_total` | Audit write failures |
 | `kekkai_notify_total` (result) | Slack notification results |
 | `kekkai_http_requests_total` (route / status) | Per-route responses (including auth failures) |
+| `kekkai_audit_export_events_total` (result) | Audit export outcome (`exported` = records exported, `dropped` = records dropped after a failed export) |
 
-## 4. Examples (Grafana / Datadog)
+## 4. Audit event export (optional)
+
+Audit events appended to the audit log can be exported as OTLP logs to an external monitoring backend (a SIEM, for example). **Off by default.** Audit events carry executor IDs and approver names, so this is something you opt into.
+
+| Environment variable | Required | Default | Meaning |
+| --- | --- | --- | --- |
+| `KEKKAI_AUDIT_EXPORT` | no | unset (not exported) | Set `otlp` to export. `KEKKAI_OTLP_ENDPOINT` is required |
+| `KEKKAI_AUDIT_EXPORT_INTERVAL_MS` | no | `5000` | Interval for picking up new events, in milliseconds (1000–600000) |
+
+The destination is the same `KEKKAI_OTLP_ENDPOINT` used for spans and metrics (`{endpoint}/v1/logs`), with the same authentication headers and TLS settings.
+
+**Content.** One audit log entry becomes one log record. The body is the same JSON as the `GET /v1/audit` events (`seq`, `occurred_at`, `event_type`, `evaluation_id`, `review_id`, `payload`, `hash`). The event type is `event.name` and `seq` is the `kekkai.audit.seq` attribute. `notify.failed` and `llm.unavailable` are ERROR; everything else is INFO. As with the audit log itself, the raw reviewed text is never included.
+
+**Guarantees.** Export is best effort.
+
+- Only events appended after the process started are exported (the startup `policy.loaded` is not included, and events written before a restart are not exported after it).
+- Records are sent in `seq` order, 500 per request (up to 20 requests per check; the rest waits for the next check).
+- **Failed batches are not resent.** Failures appear in a `監査イベントを書き出せませんでした（この分は再送しません）` warning log and in the `kekkai_audit_export_events_total{result="dropped"}` metric. The audit log itself (`GET /v1/audit`, `kekkai audit verify`) remains the complete record.
+- Export is decoupled from audit log writes, so a destination outage never slows down verdicts, approvals, or audit writes.
+- On shutdown, remaining events are exported after the audit queue is drained.
+
+The receiver can detect gaps from the `kekkai.audit.seq` attribute.
+
+## 5. Examples (Grafana / Datadog)
 
 - **Grafana**: run Grafana Alloy or the OpenTelemetry Collector as a sidecar or on the host and point `KEKKAI_OTLP_ENDPOINT` at it; forward to Tempo (traces) and Loki/Prometheus (metrics).
 - **Datadog**: point at the Datadog Agent's OTLP intake (default `http://localhost:4318`). Keep `DD_API_KEY` on the Agent side; if the collector itself needs auth, use `KEKKAI_OTLP_HEADERS`.
@@ -92,12 +116,13 @@ KEKKAI_OTLP_ENDPOINT=http://otelcol:4318
 KEKKAI_OTLP_HEADERS="Authorization=Bearer <collector auth>"
 ```
 
-## 5. When disabled
+## 6. When disabled
 
 Unless `KEKKAI_OTLP_ENDPOINT` is set, no OpenTelemetry SDK is assembled at all: with a nil tracer, no span creation or context propagation code runs on any route, so deterministic-path latency is unchanged from before this feature ([benchmarks](benchmarks.en.md)).
 
-## 6. Verification (tests)
+## 7. Verification (tests)
 
 - Disabled by default: with no endpoint configured, the export machinery is never assembled (`internal/otelx`).
 - Export: a mock collector receives spans and metrics as OTLP/HTTP (protobuf) with the configured auth header (`internal/otelx`).
 - Span content: route span names (patterns) and attributes, verdict/rule-ID/review-ID attributes on the verdict span, **absence of raw reviewed text**, and `traceparent` linkage are all covered by tests (`internal/api`).
+- Audit event export: events after startup arrive as OTLP logs, pre-start events are not exported, and failed batches are not resent (`internal/audit`, `internal/otelx`, `cmd/kekkai`).

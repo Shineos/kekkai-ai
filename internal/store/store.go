@@ -323,6 +323,17 @@ func (s *Store) AuditCount(ctx context.Context) (int64, error) {
 	return n, err
 }
 
+// AuditLastSeq は、監査ログの最後の seq を返す（記録がなければ 0）。
+// 保持期間を過ぎた記録は削除されるため、件数（AuditCount）とは一致しない。
+// 監査イベントの外部への書き出しが、開始位置（起動より前の記録は書き出さない）を決めるのに使う。
+func (s *Store) AuditLastSeq(ctx context.Context) (int64, error) {
+	var seq sql.NullInt64
+	if err := s.db.QueryRowContext(ctx, `SELECT max(seq) FROM audit_events`).Scan(&seq); err != nil {
+		return 0, err
+	}
+	return seq.Int64, nil
+}
+
 // CountEvaluationsByDecision は、保存している審査の記録を判定ごとに数える
 // （管理画面のダッシュボード用。記録は evaluationRetention のあいだ保持される）。
 func (s *Store) CountEvaluationsByDecision(ctx context.Context) (map[string]int, error) {

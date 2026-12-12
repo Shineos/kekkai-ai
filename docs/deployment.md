@@ -163,6 +163,8 @@ helm install kekkai deploy/helm/kekkai --namespace kekkai \
 | `KEKKAI_OTLP_HEADERS` | なし | 書き出しのリクエストに載せるヘッダ（`key=value` をカンマで並べる。例: `Authorization=Bearer xxx`）。監視基盤の認証に使います。値はログに出ません |
 | `KEKKAI_OTLP_TLS_SKIP_VERIFY` | なし | `https` の書き先のサーバー証明書の検証を省く（`1` / `true` / `yes`）。自己署名のオンプレ収集器向け |
 | `KEKKAI_OTLP_METRICS_INTERVAL_MS` | `60000` | メトリクスの書き出しの間隔（ミリ秒。1000〜3600000） |
+| `KEKKAI_AUDIT_EXPORT` | なし（書き出さない） | 監査イベントの外部への書き出し。`otlp` を指定すると、監査イベントを OTLP のログとして書き出します（`KEKKAI_OTLP_ENDPOINT` が必須）。監査ログと同じ内容で、審査対象の原文は含まれません。失敗した分は再送しません。詳細は「[可観測性](observability.md)」 |
+| `KEKKAI_AUDIT_EXPORT_INTERVAL_MS` | `5000` | 監査イベントの書き出しを確認する間隔（ミリ秒。1000〜600000） |
 
 APIキーは環境変数かシークレット管理サービスから渡してください。設定ファイルやイメージには含めないでください。
 
