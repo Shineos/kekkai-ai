@@ -209,7 +209,7 @@ func TestVerifyRejects(t *testing.T) {
 	if _, err := p.Verify(ctx, "a.b.c"); err == nil {
 		t.Error("JWT でない文字列が通りました")
 	}
-	if _, err := p.Verify(ctx, strings.Repeat("a", maxTokenLength+1)); err == nil {
+	if _, err := p.Verify(ctx, strings.Repeat("a", MaxTokenLength+1)); err == nil {
 		t.Error("長すぎるトークンが通りました")
 	}
 }

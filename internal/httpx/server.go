@@ -190,8 +190,9 @@ func (g *Gate) authenticate(w http.ResponseWriter, r *http.Request, need scope) 
 	}
 
 	// 2) OIDC の ID トークン。API キーは JWT の形（ピリオド2つ）を取らないため、形で見分ける。
+	// ID トークンは API キーより長い（目安 1〜2 KiB）ため、8 KiB までを読み取る。
 	if g.SSO != nil {
-		if token, ok := bearerToken(r); ok && looksLikeJWT(token) {
+		if token, ok := bearerTokenLimit(r, sso.MaxTokenLength); ok && looksLikeJWT(token) {
 			id, err := g.SSO.Verify(r.Context(), token)
 			switch {
 			case err == nil && need == scopeEvaluator:

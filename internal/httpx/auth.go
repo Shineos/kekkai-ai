@@ -74,13 +74,19 @@ func (k *KeySet) Fingerprints() []string {
 // bearerToken は、Authorization ヘッダーからベアラートークンを取り出す。
 // 形式が違う、長すぎる、空白や制御文字を含むものは受け付けない。
 func bearerToken(r *http.Request) (string, bool) {
+	return bearerTokenLimit(r, maxTokenLength)
+}
+
+// bearerTokenLimit は、長さの上限を指定してベアラートークンを取り出す。
+// API キーは短い上限（maxTokenLength）で、SSO の ID トークン（JWT）は 8 KiB まで受け付ける。
+func bearerTokenLimit(r *http.Request, limit int) (string, bool) {
 	h := r.Header.Get("Authorization")
 	scheme, token, found := strings.Cut(h, " ")
 	if !found || !strings.EqualFold(scheme, "Bearer") {
 		return "", false
 	}
 	token = strings.TrimRight(token, " \t")
-	if token == "" || len(token) > maxTokenLength || strings.ContainsFunc(token, func(c rune) bool { return c <= 0x20 || c == 0x7f }) {
+	if token == "" || len(token) > limit || strings.ContainsFunc(token, func(c rune) bool { return c <= 0x20 || c == 0x7f }) {
 		return "", false
 	}
 	return token, true

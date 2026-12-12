@@ -96,8 +96,8 @@ var (
 	ErrNoRole = errors.New("sso: このアカウントにはロールがありません")
 )
 
-// maxTokenLength は、受け付ける ID トークンの長さの上限。JWT は 8 KiB を超えない。
-const maxTokenLength = 8 << 10
+// MaxTokenLength は、受け付ける ID トークンの長さの上限（Gate が Bearer を読み取るときにも使う）。
+const MaxTokenLength = 8 << 10
 
 // maxResponseBytes は、IdP の応答（検出文書・JWKS・トークン）の上限。
 const maxResponseBytes = 1 << 20
@@ -301,7 +301,7 @@ func (p *Provider) AuthConfig() AuthConfig {
 // Verify は、ID トークンを検証して実行者を取り出す。
 // 署名（RS256）、issuer、audience（client_id）、期限を確かめ、iat・nbf が未来すぎないことも確かめる。
 func (p *Provider) Verify(ctx context.Context, raw string) (Identity, error) {
-	if raw == "" || len(raw) > maxTokenLength {
+	if raw == "" || len(raw) > MaxTokenLength {
 		return Identity{}, ErrInvalidToken
 	}
 	idt, err := p.verifyRaw(ctx, raw)

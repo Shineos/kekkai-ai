@@ -22,7 +22,9 @@ type fakeSSO struct {
 }
 
 // fakeToken は、JWT の形（ピリオド2つ・64文字より長い）のトークン。
-var fakeToken = strings.Repeat("a", 40) + "." + strings.Repeat("b", 40) + "." + strings.Repeat("c", 40)
+// 実際の IdP（Keycloak）の ID トークンは 512 文字を超えるため、API キーの上限（512）ではなく
+// SSO の上限（8 KiB）で読み取られることを、この長さでも確かめる。
+var fakeToken = strings.Repeat("a", 700) + "." + strings.Repeat("b", 700) + "." + strings.Repeat("c", 700)
 
 func (f *fakeSSO) AuthConfig() (sso.AuthConfig, error) {
 	return sso.AuthConfig{
