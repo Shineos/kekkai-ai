@@ -17,10 +17,6 @@ and versions follow [SemVer](https://semver.org/).
   Approvals made through SSO record the token's display name, `oidc:<sub>`, and the label
   `SSO (<IdP host>)`. API-key sign-in keeps working unchanged, and SSO is off unless configured.
 
-### Fixed
-- **Manually dispatched image builds are recorded as deployments** — the deploy page now shows
-  `ghcr` and `binaries` entries per release, matching the publish workflows.
-
 ## v0.4.1 — 2026-12-12
 
 ### Added
