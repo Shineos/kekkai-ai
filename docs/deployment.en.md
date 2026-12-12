@@ -171,6 +171,8 @@ The variables the `kekkai` container reads directly are as follows. Use them whe
 
 Pass API keys via environment variables or a secret management service. Do not put them in configuration files or images.
 
+When OpenTelemetry export (`KEKKAI_OTLP_ENDPOINT`) is enabled, the standard OpenTelemetry environment variables (`OTEL_TRACES_SAMPLER` and others) also work for adjustments such as sampling and timeouts. The generic proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`) are not read. See [Observability](observability.en.md).
+
 ## 6. Volumes
 
 | Path | Type | Contents | Notes |

@@ -21,17 +21,24 @@ import (
 
 // capture は、OTLP の書き出し先の模擬。受け取った経路・ヘッダ・本文を記録する。
 // status に 0 以外を入れると、そのステータスコードを返す（書き出しの失敗の再現）。
+// delay に時間を入れると、その時間だけ待ってから応答する（書き出しのタイムアウトを試すときに使う）。
 type capture struct {
 	mu     sync.Mutex
 	paths  []string
 	auths  []string
 	bodies map[string][]byte
-	status int
+	// encodings は、経路ごとの最初の要求の Content-Encoding ヘッダ（圧縮の確認に使う）。
+	encodings map[string]string
+	status    int
+	delay     time.Duration
 }
 
 func (c *capture) handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
+		if c.delay > 0 {
+			time.Sleep(c.delay)
+		}
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		c.paths = append(c.paths, r.URL.Path)
@@ -39,13 +46,26 @@ func (c *capture) handler() http.Handler {
 		if c.bodies == nil {
 			c.bodies = map[string][]byte{}
 		}
-		c.bodies[r.URL.Path] = body
+		if c.encodings == nil {
+			c.encodings = map[string]string{}
+		}
+		if _, seen := c.bodies[r.URL.Path]; !seen {
+			c.bodies[r.URL.Path] = body
+			c.encodings[r.URL.Path] = r.Header.Get("Content-Encoding")
+		}
 		if c.status != 0 {
 			w.WriteHeader(c.status)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
 	})
+}
+
+// encodingOf は、経路の最初の要求の Content-Encoding ヘッダを返す（なければ空文字列）。
+func (c *capture) encodingOf(path string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.encodings[path]
 }
 
 // allPaths は、受け取った経路をすべて返す。

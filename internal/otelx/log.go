@@ -110,6 +110,7 @@ func NewLogExporter(opts Options) (*LogExporter, error) {
 		otlploghttp.WithEndpointURL(signalURL(opts.Endpoint, "logs")),
 		otlploghttp.WithTLSClientConfig(tlsConfig(u.Scheme, opts.InsecureSkipVerify)),
 		otlploghttp.WithHeaders(opts.Headers),
+		otlploghttp.WithProxy(noProxy), // スパンやメトリクスと同じく、常に直接接続にする
 		otlploghttp.WithTimeout(exportTimeout),
 		otlploghttp.WithRetry(otlploghttp.RetryConfig{Enabled: false}),
 	)

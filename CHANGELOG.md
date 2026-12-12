@@ -26,10 +26,19 @@ and versions follow [SemVer](https://semver.org/).
 - **OpenTelemetry export failures are logged as JSON** — a failed export was written to stderr
   in Go's default text format. It is now a `テレメトリを書き出せませんでした` warning in the JSON
   log on stdout.
+- **OTLP export connects directly to the collector** — when `HTTP_PROXY` / `HTTPS_PROXY` was set in
+  the environment, exports to a collector on another host (not `localhost`) were routed through that
+  proxy and typically failed. Spans, metrics, and audit events now always connect directly, like
+  Slack notifications do.
 
 ### Docs
 - Corrected typos in the observability docs and code comments, and removed a sentence that
   described a spans-only configuration which does not exist.
+- **Standard OpenTelemetry environment variables are documented** — `OTEL_TRACES_SAMPLER` (span
+  sampling; by default everything is exported), `OTEL_EXPORTER_OTLP_TIMEOUT`,
+  `OTEL_EXPORTER_OTLP_COMPRESSION`, and `OTEL_RESOURCE_ATTRIBUTES` are honored, while the endpoint,
+  headers, TLS settings, and proxies are fixed by `KEKKAI_OTLP_*`. Also covers trusting an internal
+  CA for an `https` collector without skipping verification.
 
 ## v0.4.0 — 2026-12-12
 
